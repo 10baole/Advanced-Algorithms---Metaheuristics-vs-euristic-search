@@ -1,0 +1,33 @@
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build and packaging artifacts
+build/
+dist/
+wheels/
+*.egg-info/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.code-workspace
+
+# Jupyter notebooks and checkpoints
+.ipynb_checkpoints/
+*.ipynb_checkpoints/
+
+# Benchmark inputs and generated results
+# Large MovingAI, ACO, and Warframe assets are downloaded or supplied locally.
+data/**
+!data/.gitkeep
+results/
