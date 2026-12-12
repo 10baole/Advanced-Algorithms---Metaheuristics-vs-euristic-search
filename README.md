@@ -6,13 +6,14 @@
 algorithms/
   a_star/a_star.py      # A* implementation
   acо/aco.py       # ACO implementation
-  jps/jps.py       # JPS implementation
+  jps/jps.py       # JPS implementation (study: algorithms/jps/README.md)
   theta/theta_star.py # Theta* adapter
   registry.py      # Shared algorithm registry
 common/              # 2D/3D parsers and shared types
 tests/               # Python unit tests
 scripts/             # Python commands and shell entry points
 benchmarks/          # Shared benchmark protocol and metrics
+benchmarks/manifests/ # Shared scenario manifest (committed)
 visualization/       # Shared comparison plots
 data/                # Downloaded or supplied MovingAI/voxel datasets
 results/             # Generated comparison results and plots
@@ -66,7 +67,7 @@ CSV output is written to `results/comparison/`; figures go to `results/compariso
 
 ## 2D/3D support
 
-`common/grid.py` contains `Grid2D` and `Grid3D` parsers and neighbor generators. `common/scenario.py` parses MovingAI 2D `.scen` and 3D `.3dscen` records. A*, ACO, and Theta* support both grid types; JPS is 2D.
+`common/grid.py` contains `Grid2D` and `Grid3D` parsers and neighbor generators. `common/scenario.py` parses MovingAI 2D `.scen` and 3D `.3dscen` records. A*, ACO, Theta* and JPS support both grid types (JPS-3D: `algorithms/jps/jps3d.py`).
 
 ## Team workflow
 
@@ -75,6 +76,18 @@ CSV output is written to `results/comparison/`; figures go to `results/compariso
 3. Use `benchmarks/metrics.py` for all shared metrics.
 4. Store machine-readable CSV data under `results/<run>/`.
 5. Use `visualization/plots.py` for consistent plots.
+
+## JPS study
+
+Jump Point Search (no corner cutting; 2D, and 3D through `algorithms/jps/jps3d.py`) is compared with the team A* on the 300 DAO, SC1 and Warframe queries of the shared manifest `benchmarks/manifests/scenario-manifest.csv`:
+
+```sh
+bash scripts/run_jps_benchmark.sh --quick   # smoke run, about 2 min
+bash scripts/run_jps_benchmark.sh           # full run (about 3-4 h), writes results/jps/full/
+bash scripts/test.sh tests/test_jps.py
+```
+
+The full run also writes `results/jps/full/common/*_results.csv` in the shared `benchmarks.metrics` schema, so `python scripts/compare_results.py --input results/jps/full/common --output results/jps/full/common` summarises it with the other algorithms. Method, results and discussion: [algorithms/jps/README.md](algorithms/jps/README.md).
 
 ---
 

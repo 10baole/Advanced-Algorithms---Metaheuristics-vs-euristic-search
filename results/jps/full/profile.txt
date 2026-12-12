@@ -1,0 +1,39 @@
+[sc1] Query BlackLotus.map #3721, optimal length 1489.7: 372 ms
+Time inside jump_straight, jump_diagonal: 95.0%
+
+         7211860 function calls in 1.988 seconds
+
+   Ordered by: internal time
+   List reduced from 26 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+  1260736    0.596    0.000    1.374    0.000 common/grid.py:44(free)
+  2927145    0.286    0.000    0.286    0.000 {built-in method builtins.len}
+    18602    0.281    0.000    1.891    0.000 algorithms/jps/jps.py:81(jump_straight)
+  1260613    0.270    0.000    0.396    0.000 common/grid.py:36(width)
+  1259470    0.261    0.000    0.382    0.000 common/grid.py:40(height)
+   400709    0.231    0.000    1.116    0.000 algorithms/jps/jps.py:70(has_forced)
+        1    0.019    0.019    1.988    1.988 algorithms/jps/jps.py:135(plan)
+     7490    0.010    0.000    0.016    0.000 algorithms/jps/jps.py:34(octile)
+
+
+
+[warframe] Query DB1.3dmap #5219, optimal length 248.7: 1992 ms
+Time inside _jump: 53.8%
+
+         7950086 function calls (7905632 primitive calls) in 4.210 seconds
+
+   Ordered by: internal time
+   List reduced from 28 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+  1507477    0.885    0.000    1.260    0.000 algorithms/jps/jps3d.py:107(mask_of)
+        1    0.876    0.876    4.154    4.154 algorithms/jps/jps3d.py:222(plan)
+362967/318513    0.737    0.000    1.967    0.000 algorithms/jps/jps3d.py:177(_jump)
+   537478    0.491    0.000    0.765    0.000 algorithms/jps/jps3d.py:71(octile3)
+  1780305    0.464    0.000    0.464    0.000 {method 'get' of 'dict' objects}
+  1612434    0.163    0.000    0.163    0.000 {built-in method builtins.abs}
+   243351    0.150    0.000    0.150    0.000 {built-in method _heapq.heappop}
+   537478    0.111    0.000    0.111    0.000 {built-in method builtins.sorted}
+
+

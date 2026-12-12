@@ -30,4 +30,8 @@ wheels/
 # Large MovingAI, ACO, and Warframe assets are downloaded or supplied locally.
 data/**
 !data/.gitkeep
-results/
+# Generated results stay local, except the committed JPS full run.
+results/*
+!results/jps/
+results/jps/*
+!results/jps/full/
