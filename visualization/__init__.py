@@ -1,3 +1,1 @@
-from .plots import plot_algorithm_comparison
-
-__all__ = ["plot_algorithm_comparison"]
+"""Visualization helpers for search algorithms and benchmark results."""

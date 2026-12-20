@@ -4,10 +4,12 @@ from pathlib import Path
 
 import pytest
 
+from algorithms.a_star import a_star
 from algorithms.theta import theta_star
 from benchmarks.benchmark import validate
 from benchmarks.evaluation import small_gap_cases
 from benchmarks.exact import any_angle_optimum, grid_optimum, octile
+from common import data_paths
 from common.geometry import visible
 from common.voxel import VoxelGrid, parse_voxel_map, voxel_scenarios
 
@@ -66,6 +68,21 @@ def test_octile_distances() -> None:
     )
 
 
+def test_a_star_3d_voxel_grid_matches_exact_optimum() -> None:
+    """A* uses legal 26-neighbor voxel moves and finds the optimal route."""
+    grid = VoxelGrid.from_points((2, 2, 2), [(1, 0, 0)])
+    start, goal = (0, 0, 0), (1, 1, 1)
+
+    result = a_star.plan(grid, start, goal)
+
+    assert result.status == "success"
+    assert result.length == pytest.approx(grid_optimum(grid, start, goal))
+    for point in result.path:
+        assert grid.free(*point)
+    for first, second in pairwise(result.path):
+        assert second in set(grid.neighbors(first))
+
+
 def test_open_space_straight_line() -> None:
     """Theta* returns the straight segment in an empty voxel box."""
     grid = VoxelGrid(12, 9, 7)
@@ -114,6 +131,38 @@ def test_parse_voxel_files() -> None:
     assert (row.start, row.goal, row.reference) == ((0, 0, 0), (2, 0, 0), 2)
     with pytest.raises(ValueError, match="Blocked"):
         voxel_scenarios("version 1\nx.3dmap\n1 0 0 0 0 0 1 1", "x.3dmap", grid)
+
+
+def test_voxel_family_uses_flat_warframe_folder_when_populated(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    flat_folder = tmp_path / "warframe"
+    flat_folder.mkdir()
+    (flat_folder / "Simple.3dmap").touch()
+    (tmp_path / "voxels" / "warframe").mkdir(parents=True)
+    monkeypatch.setattr(data_paths, "DATA_ROOT", tmp_path)
+
+    assert data_paths.voxel_family() == flat_folder
+
+
+def test_resolve_warframe_scenarios_from_sibling_folder(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    map_folder = tmp_path / "warframe"
+    scenario_folder = tmp_path / "warframe-3dscen"
+    map_folder.mkdir()
+    scenario_folder.mkdir()
+    (map_folder / "Simple.3dmap").touch()
+    scenario_path = scenario_folder / "Simple.3dmap.3dscen"
+    scenario_path.touch()
+    monkeypatch.setattr(data_paths, "DATA_ROOT", tmp_path)
+
+    assert data_paths.resolve_map("warframe", "Simple") == (
+        map_folder / "Simple.3dmap",
+        scenario_path,
+    )
 
 
 @pytest.mark.skipif(not WARFRAME.exists(), reason="Warframe data missing")

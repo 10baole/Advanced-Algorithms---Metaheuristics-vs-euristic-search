@@ -6,7 +6,7 @@ against ``data/``, then runs ``algorithms.jps`` and ``algorithms.a_star``
 through ``benchmarks.benchmark.measure`` / ``peak_memory`` so that the raw
 records have the same columns as the Theta* records. It also derives the
 repository-wide ``benchmarks.metrics.BenchmarkResult`` rows used by
-``scripts/compare_results.py``.
+downstream tools that consume the shared metrics schema.
 
 ``scripts/run_jps_benchmark.py`` is the command-line entry point.
 """

@@ -1,28 +1,17 @@
-"""Fetch the MovingAI benchmark maps and scenarios used by this project.
+"""Fetch DAO, SC1, and Warframe benchmark maps and scenarios.
 
-* ``random`` and ``room``: the four 512x512 maps of the team notebook.
-* ``dao`` and ``sc1``: every Dragon Age: Origins and StarCraft map with its
-  scenarios (https://movingai.com/benchmarks/grids.html).
-* ``warframe``: every Warframe voxel map with its 3D scenarios
-  (https://movingai.com/benchmarks/voxels.html).
-
-Archives are kept under ``data/archives`` and verified against the SHA-256
-digests recorded when this study was run, then unpacked flat into
-``data/movingai/<family>`` and ``data/voxels/warframe``.
+The archives are verified against their SHA-256 digests and unpacked flat into
+``data/dao-map``, ``data/dao-scen``, ``data/sc1-map``, ``data/sc1-scen``, and
+``data/voxels/warframe``. Downloaded archives are retained in ``data``.
 """
 
 import argparse
 import hashlib
-import sys
-from io import BytesIO
 from pathlib import Path, PurePosixPath
 from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
-sys.path.insert(0, str(ROOT.parents[0]))
-
-from benchmarks.movingai import ASSETS, parse_map, scenarios
 
 BASE = "https://movingai.com/benchmarks/"
 ARCHIVES = {
@@ -37,6 +26,7 @@ ARCHIVES = {
 
 def fetch_archives() -> None:
     """Download, verify and unpack the DAO, SC1 and Warframe archives."""
+    ROOT.mkdir(parents=True, exist_ok=True)
     for remote, (folder, digest) in ARCHIVES.items():
         archive = ROOT / PurePosixPath(remote).name
         if not archive.exists():
@@ -56,60 +46,16 @@ def fetch_archives() -> None:
                     (target / name).write_bytes(bundle.read(member))
 
 
-def fetch_notebook_assets() -> None:
-    """Download missing notebook maps and validate each map and scenario."""
-    root = ROOT / "movingai"
-    for family, names in ASSETS.items():
-        map_folder = ROOT / f"{family}-map"
-        scenario_folder = ROOT / f"{family}-scen"
-        map_folder.mkdir(parents=True, exist_ok=True)
-        scenario_folder.mkdir(parents=True, exist_ok=True)
-        for name in names:
-            for suffix, archive in [
-                (".map", ".map.zip"),
-                (".map.scen", ".map-scen.zip"),
-            ]:
-                target = (map_folder if suffix == ".map" else scenario_folder) / (name + suffix)
-                url = f"{BASE}{family}/{name}{archive}"
-                if target.exists():
-                    data = target.read_bytes()
-                else:
-                    print(url, flush=True)
-                    with (
-                        urlopen(url, timeout=30) as response,  # noqa: S310
-                        ZipFile(BytesIO(response.read())) as bundle,
-                    ):
-                        (member,) = [
-                            p
-                            for p in bundle.namelist()
-                            if Path(p).name == target.name
-                        ]
-                        data = bundle.read(member)
-                if suffix == ".map":
-                    grid = parse_map(data.decode("ascii"))
-                else:
-                    scenarios(data.decode("ascii"), name + ".map", grid)
-                if not target.exists():
-                    target.write_bytes(data)
-
-
 def main(argv: list[str] | None = None) -> None:
-    """Fetch the requested benchmark sets (all by default).
-
-    Pass ``argv=[]`` when calling from a notebook, whose kernel arguments
-    would otherwise be parsed.
-    """
+    """Fetch the DAO, SC1, and Warframe benchmark sets."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--only",
-        choices=["notebook", "archives"],
-        help="fetch only the notebook maps or only the DAO/SC1/3D archives",
+        choices=["archives"],
+        help="accepted for compatibility; this script downloads only these benchmark sets",
     )
-    args = parser.parse_args(argv)
-    if args.only != "archives":
-        fetch_notebook_assets()
-    if args.only != "notebook":
-        fetch_archives()
+    parser.parse_args(argv)
+    fetch_archives()
 
 
 if __name__ == "__main__":

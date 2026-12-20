@@ -11,7 +11,7 @@ Writes every table, figure and run metadata to ``results/jps/<full|quick>/``:
   ``weight-summary.csv``, ``jump-limit-holdout(-summary).csv``, ``jump-limit-sweep.csv``, ``jump-limit-summary.csv`` (3D),
   ``scaling.csv``, ``profile.txt``;
 * ``common/jps_results.csv`` and ``common/a_star_results.csv`` in the shared
-  ``benchmarks.metrics`` schema, for ``scripts/compare_results.py``;
+  ``benchmarks.metrics`` schema;
 * ``illustration.png``, ``loglog.png``, ``metadata.json`` and ``report.md``.
 
 Run ``scripts/download_benchmarks.py`` (or unpack the DAO/SC1 archives into
