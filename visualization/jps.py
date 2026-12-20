@@ -1,13 +1,12 @@
 """Figures for the JPS study: search footprint and log-log scaling."""
 
 import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
 from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 
 from algorithms.jps import jps
 from common.grid import Grid, Point
+from visualization.scaling import loglog
 
 # Illustration grid from the team report: a straight jump needs the
 # perpendicular forced neighbour, otherwise JPS returns 13.49 instead of 12.07.
@@ -17,7 +16,6 @@ ILLUSTRATION = (
     (1, 4),
     (10, 2),
 )
-ALGO_COLORS = {"A*": "#e67e22", "JPS": "#1f6f8b"}
 
 
 def _astar_closed(grid: Grid, start: Point, goal: Point) -> tuple[set[Point], int]:
@@ -90,27 +88,3 @@ def illustration(example: tuple[Grid, Point, Point, str] | None = None) -> Figur
     return fig
 
 
-def loglog(queries: pd.DataFrame) -> Figure:
-    """Runtime and expansions against optimal length, one row per family, with log-log fits."""
-    families = list(dict.fromkeys(queries["family"]))
-    fig, axes = plt.subplots(len(families), 2, figsize=(13, 4.2 * len(families)),
-                             layout="constrained", squeeze=False)
-    for row, family in zip(axes, families):
-        part = queries[queries["family"] == family]
-        for ax, metric, label in [(row[0], "ms", "Runtime (ms)"), (row[1], "expanded", "Expanded nodes")]:
-            for algorithm, color in ALGO_COLORS.items():
-                d = part[(part["algorithm"] == algorithm) & (part["reference"] > 0) & (part[metric] > 0)]
-                if len(d) < 2:
-                    continue
-                slope, icpt = np.polyfit(np.log(d["reference"]), np.log(d[metric]), 1)
-                ax.scatter(d["reference"], d[metric], s=14, alpha=0.7, color=color,
-                           label=f"{algorithm} (slope {slope:.2f})")
-                xs = np.linspace(d["reference"].min(), d["reference"].max(), 50)
-                ax.plot(xs, np.exp(icpt) * xs ** slope, color=color, linewidth=1)
-            ax.set_xscale("log")
-            ax.set_yscale("log")
-            ax.set_xlabel("Optimal length (.scen)")
-            ax.set_ylabel(label)
-            ax.set_title(family.upper())
-            ax.legend()
-    return fig

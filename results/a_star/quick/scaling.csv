@@ -1,0 +1,7 @@
+family,algorithm,metric,slope
+dao,A*,ms,0.43035966084975846
+dao,A*,expanded,0.89268009705134
+sc1,A*,ms,0.31776107381144064
+sc1,A*,expanded,0.8071877805045885
+warframe,A*,ms,2.8488385580741644
+warframe,A*,expanded,2.791954373844477

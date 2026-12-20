@@ -11,10 +11,11 @@ import pandas as pd
 
 from algorithms.registry import get_algorithm
 from benchmarks.metrics import benchmark_row, measure
-from common.data_paths import movingai_family, resolve_map
-from common.grid import Grid2D, Grid3D
-from common.scenario import parse_scenarios_2d, parse_scenarios_3d
+from common.data_paths import movingai_family, resolve_map, voxel_family
+from common.grid import Grid2D
+from common.scenario import parse_scenarios_2d
 from common.types import Config
+from common.voxel import parse_voxel_map, voxel_scenarios
 
 
 def demo_grid():
@@ -47,15 +48,15 @@ def main():
         "--map-limit",
         type=int,
         default=None,
-        help="maximum number of sorted DAO/SC1 maps to run when --map is omitted",
+        help="maximum number of sorted family maps to run when --map is omitted",
     )
     args = parser.parse_args()
 
     if args.map_limit is not None:
         if args.map_limit < 1:
             parser.error("--map-limit must be at least 1")
-        if args.family not in {"dao", "sc1"} or args.map_path:
-            parser.error("--map-limit requires --family dao|sc1 without --map")
+        if args.family not in {"dao", "sc1", "warframe"} or args.map_path:
+            parser.error("--map-limit requires --family dao|sc1|warframe without --map")
 
     planner = get_algorithm(args.algorithm)
     config = Config(timeout=args.timeout, seed=args.seed, ants=args.ants, rounds=args.rounds)
@@ -81,15 +82,21 @@ def main():
         )
 
     if args.family:
-        all_maps = args.map_path is None and args.family in {"dao", "sc1"}
+        all_maps = args.map_path is None
         if args.map_path:
             map_paths = [resolve_map(args.family, args.map_path)]
         elif all_maps:
-            maps = sorted(movingai_family(args.family).glob("*.map"))
+            if args.family == "warframe":
+                map_folder = voxel_family()
+                map_pattern = "*.3dmap"
+            else:
+                map_folder = movingai_family(args.family)
+                map_pattern = "*.map"
+            maps = sorted(map_folder.glob(map_pattern))
             if not maps:
                 raise FileNotFoundError(
-                    f"No .map files found for {args.family.upper()} in "
-                    f"{movingai_family(args.family)}",
+                    f"No {map_pattern.removeprefix('*')} files found for "
+                    f"{args.family.upper()} in {map_folder}",
                 )
             if args.map_limit is not None:
                 maps = maps[:args.map_limit]
@@ -106,8 +113,12 @@ def main():
             if not scenario_path.exists():
                 raise FileNotFoundError(f"Missing benchmark scenarios: {scenario_path}")
             if args.family == "warframe":
-                grid = Grid3D.from_file(map_path)
-                rows = parse_scenarios_3d(scenario_path, map_path.name)
+                grid = parse_voxel_map(map_path.read_text(encoding="utf-8"))
+                rows = voxel_scenarios(
+                    scenario_path.read_text(encoding="utf-8"),
+                    map_path.name,
+                    grid,
+                )
                 dimension = "3D"
             else:
                 grid = Grid2D.from_file(map_path)

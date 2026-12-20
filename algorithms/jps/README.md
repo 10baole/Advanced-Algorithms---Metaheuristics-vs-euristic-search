@@ -12,8 +12,9 @@ Contribution to Advanced Algorithms Topic 4 (*Metaheuristics (ACO/GA/PSO) vs heu
 | `algorithms/jps/jps3d.py` | 3D JPS: generated forced-neighbour tables, bounded jumps |
 | `benchmarks/jps_study.py` | manifest loading and checks, timed runs, summaries, Wilcoxon tests, ablations, weight sweep, profiling |
 | `benchmarks/manifests/scenario-manifest.csv` | shared queries exported by the Theta* benchmark (seed 2026) |
-| `scripts/run_jps_benchmark.py` (`.sh`) | command-line entry point |
-| `visualization/jps.py` | search-footprint and log–log figures |
+| `scripts/run_jps_benchmark.py` | command-line entry point |
+| `visualization/jps.py` | search-footprint illustration |
+| `visualization/scaling.py` | shared log–log benchmark plots |
 | `tests/test_jps.py` | pytest suite |
 | `results/jps/full/` | committed tables, figures and metadata of the reported run |
 
@@ -22,12 +23,12 @@ Contribution to Advanced Algorithms Topic 4 (*Metaheuristics (ACO/GA/PSO) vs heu
 ```sh
 bash scripts/setup.sh
 python scripts/download_benchmarks.py        # or unpack into data/<family>-map, data/<family>-scen, data/voxels/warframe
-bash scripts/test.sh tests/test_jps.py
-bash scripts/run_jps_benchmark.sh --quick    # 3 maps x 5 queries per family, 1 repetition
-bash scripts/run_jps_benchmark.sh            # all 300 queries, 3 repetitions (about 3-4 h, mostly A* on Warframe)
-bash scripts/run_jps_benchmark.sh --families warframe --repeats 1 --output results/jps/3d   # 3D only, about 1.5 h
-bash scripts/run_jps_benchmark.sh --families dao sc1 --output results/jps/2d   # 2D only, about 15 min
-bash scripts/run_algorithm.sh jps --family warframe --map Simple --scenario-index 3
+python -m pytest tests/test_jps.py
+python scripts/run_jps_benchmark.py --quick    # 3 maps x 5 queries per family, 1 repetition
+python scripts/run_jps_benchmark.py            # all 300 queries, 3 repetitions (about 3-4 h, mostly A* on Warframe)
+python scripts/run_jps_benchmark.py --families warframe --repeats 1 --output results/jps/3d   # 3D only, about 1.5 h
+python scripts/run_jps_benchmark.py --families dao sc1 --output results/jps/2d   # 2D only, about 15 min
+python scripts/run_algorithm.py jps --family warframe --map Simple --scenario-index 3
 ```
 
 Without `--output`, a run writes to `results/jps/full/` (or `results/jps/quick/`), the committed folder; give partial runs their own `--output`.
@@ -50,7 +51,7 @@ Output of a run (`results/jps/<full|quick>/`):
 - `queries.csv`: one row per algorithm and query, median runtime and IQR, `gap_pct`;
 - `summary.csv`, `ratios.csv`, `wilcoxon.csv`, `scaling.csv`;
 - `ablation-length.csv`, `ablation-jump-cost.csv`, `weight-sweep.csv`, `weight-summary.csv`, `jump-limit-holdout.csv`, `jump-limit-holdout-summary.csv` (3D tuning set), `jump-limit-sweep.csv`, `jump-limit-summary.csv` (3D reported set), `profile.txt`;
-- `common/jps_results.csv`, `common/a_star_results.csv`: shared `benchmarks.metrics.BenchmarkResult` schema (plus `family`) for `scripts/compare_results.py`;
+- `common/jps_results.csv`, `common/a_star_results.csv`: shared `benchmarks.metrics.BenchmarkResult` schema (plus `family`) for downstream analysis;
 - `illustration.png`, `loglog.png`, `metadata.json` (arguments, hardware, library versions) and `report.md` (all tables of the run).
 
 ## Problem and complexity
@@ -131,7 +132,7 @@ The papers give hand-derived forced-neighbour rules for 2D only. With 26 arrival
 
 ## Results
 
-Every table is in `results/jps/full/report.md` and the CSV files next to it. The committed results come from a 4-CPU Linux container (Python 3.13, see `metadata.json`), merged from two runs of the script with the final code: DAO and SC1 with 3 timed repetitions, Warframe with 1 because the team A* needs about 1.5 h per repetition there. A default run of `scripts/run_jps_benchmark.sh` regenerates every table in one go with 3 repetitions (about 3–4 h on a similar machine); machine-independent columns are identical, runtimes differ with the hardware. The numbers below are medians over 100 queries per family; ratios are taken per query (same query, same machine), then the median.
+Every table is in `results/jps/full/report.md` and the CSV files next to it. The committed results come from a 4-CPU Linux container (Python 3.13, see `metadata.json`), merged from two runs of the script with the final code: DAO and SC1 with 3 timed repetitions, Warframe with 1 because the team A* needs about 1.5 h per repetition there. A default run of `python scripts/run_jps_benchmark.py` regenerates every table in one go with 3 repetitions (about 3–4 h on a similar machine); machine-independent columns are identical, runtimes differ with the hardware. The numbers below are medians over 100 queries per family; ratios are taken per query (same query, same machine), then the median.
 
 **Machine-independent metrics** (deterministic for a given manifest):
 

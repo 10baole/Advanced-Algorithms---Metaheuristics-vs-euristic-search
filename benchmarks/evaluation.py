@@ -2,8 +2,7 @@
 
 The functions here select queries reproducibly, run timed and memory-traced
 searches per map in worker processes and summarise the records.
-``run_benchmark`` is the single entry point shared by
-``scripts/run_benchmarks.py`` and the study notebook.
+``run_benchmark`` is the entry point used by the Theta* study notebook.
 """
 
 import hashlib
