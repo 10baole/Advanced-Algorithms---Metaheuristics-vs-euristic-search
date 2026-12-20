@@ -7,7 +7,7 @@ algorithms/
   a_star/a_star.py      # A* implementation
   acо/aco.py       # ACO implementation
   jps/jps.py       # JPS implementation (study: algorithms/jps/README.md)
-  theta/theta_star.py # Theta* adapter
+  theta/theta_star.py # Theta* implementation
   registry.py      # Shared algorithm registry
 common/              # 2D/3D parsers and shared types
 tests/               # Python unit tests
@@ -107,6 +107,18 @@ bash scripts/test.sh tests/test_jps.py
 ```
 
 The full run also writes `results/jps/full/common/*_results.csv` in the shared `benchmarks.metrics` schema, so `python scripts/compare_results.py --input results/jps/full/common --output results/jps/full/common` summarises it with the other algorithms. Method, results and discussion: [algorithms/jps/README.md](algorithms/jps/README.md).
+
+## Theta* study
+
+Basic Theta* (any-angle; 2D, and 3D through the same code in `algorithms/theta/theta_star.py`) is evaluated on its own on the 300 DAO, SC1 and Warframe queries of the shared manifest `benchmarks/manifests/scenario-manifest.csv`:
+
+```sh
+bash scripts/run_theta_benchmark.sh --quick   # smoke run, about 1 min
+bash scripts/run_theta_benchmark.sh           # full run (about 30 min), writes results/theta/full/
+bash scripts/test.sh tests/test_theta.py
+```
+
+The full run writes `results/theta/full/common/theta_results.csv` in the shared `benchmarks.metrics` schema, so `python scripts/compare_results.py` summarises it with the other algorithms' `*_results.csv`. Its optimality gap is measured against the scenario's optimal grid length, so a negative gap means Theta* is shorter than any grid path. Results are written locally to `results/theta/full/` (not committed, since runtimes depend on the machine). Papers: [AAAI 2007](docs/AAAI07-187.pdf) (Basic Theta*), [JAIR 2010](docs/1401.3843v1.pdf) (line of sight, non-optimality), [AAAI 2010](docs/1930-8081-1-PB.pdf) (3D extension).
 
 ---
 

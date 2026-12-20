@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from algorithms.theta import implementation as theta_star
+from algorithms.theta import theta_star
 from common.grid import Grid
 from common.search import Config
 from common.voxel import VoxelGrid, parse_voxel_map, random_voxel_grid, voxel_scenarios

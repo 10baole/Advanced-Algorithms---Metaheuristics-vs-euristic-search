@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from algorithms.theta import implementation as theta_star
+from algorithms.theta import theta_star
 from benchmarks.benchmark import validate
 from benchmarks.evaluation import small_gap_cases
 from benchmarks.exact import any_angle_optimum, grid_optimum, octile
 from common.geometry import visible
 from common.voxel import VoxelGrid, parse_voxel_map, voxel_scenarios
 
-WARFRAME = Path("data/voxels/warframe")
+WARFRAME = Path(__file__).resolve().parents[1] / "data" / "voxels" / "warframe"
 
 
 def slab_visible(a: tuple, b: tuple, cube: tuple) -> bool:
