@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from algorithms.theta import implementation as theta_star
+from algorithms.theta import theta_star
 from benchmarks.benchmark import measure, validate
 from benchmarks.exact import any_angle_optimum, grid_optimum
 from benchmarks.movingai import parse_map, scenarios
@@ -14,14 +14,21 @@ from common.grid import Grid
 from common.search import Config
 
 
+DATA = Path(__file__).resolve().parents[1] / "data"
+
+
 def official_maps() -> list[Path]:
     """Return up to three locally available maps from each 2D family."""
-    root = Path(__file__).resolve().parents[1] / "data"
     return [
         path
-        for folder in (root / "dao-map", root / "sc1-map")
+        for folder in (DATA / "dao-map", DATA / "sc1-map")
         for path in sorted(folder.glob("*.map"))[:3]
     ]
+
+
+def scenario_file(path: Path) -> Path:
+    """Return ``data/<family>-scen/<map>.scen`` for ``data/<family>-map/<map>``."""
+    return path.parent.with_name(path.parent.name.replace("-map", "-scen")) / (path.name + ".scen")
 
 
 def test_visibility_against_closed_square_intersection() -> None:
@@ -70,7 +77,7 @@ def test_disconnected_and_stationary() -> None:
 
 def test_fixture_benchmark() -> None:
     """Verify fixture routes and deterministic planner results."""
-    path = Path("data/fixtures/demo.map")
+    path = DATA / "fixtures" / "demo.map"
     grid = parse_map(path.read_text())
     rows = scenarios(Path(str(path) + ".scen").read_text(), path.name, grid)
     for case in rows:
@@ -87,7 +94,7 @@ def test_official_path_validity() -> None:
     for path in official_maps():
         grid = parse_map(path.read_text())
         case = scenarios(
-            Path(str(path) + ".scen").read_text(),
+            scenario_file(path).read_text(),
             path.name,
             grid,
         )[10]
@@ -180,7 +187,7 @@ def test_grid_optimum_matches_movingai_reference() -> None:
     for path in official_maps():
         grid = parse_map(path.read_text())
         rows = scenarios(
-            Path(str(path) + ".scen").read_text(),
+            scenario_file(path).read_text(),
             path.name,
             grid,
         )

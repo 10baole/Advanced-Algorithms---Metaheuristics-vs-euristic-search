@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from algorithms.theta import implementation as theta_star
+from algorithms.theta import theta_star
 from benchmarks.benchmark import measure
 from benchmarks.exact import grid_optimum
 from benchmarks.movingai import ASSETS, Scenario, parse_map, sample, scenarios
