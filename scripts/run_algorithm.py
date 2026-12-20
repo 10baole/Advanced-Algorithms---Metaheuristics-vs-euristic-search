@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -9,6 +10,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pandas as pd
 
+from algorithms.aco.aco import VARIANTS, Trace
+from algorithms.aco.aco2d import load_kernel
 from algorithms.registry import get_algorithm
 from benchmarks.metrics import benchmark_row, measure
 from common.data_paths import movingai_family, resolve_map, voxel_family
@@ -40,6 +43,7 @@ def main():
     parser.add_argument("--goal", nargs="+", type=int, default=None)
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--aco-variant", choices=VARIANTS, default="aco")
     parser.add_argument("--ants", type=int, default=20)
     parser.add_argument("--rounds", type=int, default=50)
     parser.add_argument("--output", default="results/individual")
@@ -59,12 +63,29 @@ def main():
             parser.error("--map-limit requires --family dao|sc1|warframe without --map")
 
     planner = get_algorithm(args.algorithm)
-    config = Config(timeout=args.timeout, seed=args.seed, ants=args.ants, rounds=args.rounds)
+    if args.algorithm == "aco" and args.family != "warframe":
+        load_kernel()  # Compile outside the timed region.
+    config = Config(
+        timeout=args.timeout, seed=args.seed, ants=args.ants, rounds=args.rounds,
+        aco_variant=args.aco_variant,
+    )
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     csv_path = output / f"{args.algorithm}_results.csv"
     saved_count = 0
     print(csv_path, flush=True)
+
+    def run_case(grid, start, goal, reference, map_name, scenario, dimension):
+        trace = Trace()
+
+        def traced(grid, start, goal, config):
+            return planner(grid, start, goal, config, trace=trace)
+
+        result = measure(
+            traced if args.algorithm == "aco" else planner, args.algorithm, grid,
+            start, goal, reference, map_name, scenario, dimension, config,
+        )
+        return replace(result, peak_memory_bytes=result.peak_memory_bytes + trace.native_bytes)
 
     def save_result(result):
         nonlocal saved_count
@@ -131,9 +152,7 @@ def main():
                 print(f"Running {map_path.name}: {len(cases)} scenarios", flush=True)
             for case in cases:
                 save_result(
-                    measure(
-                        planner,
-                        args.algorithm,
+                    run_case(
                         grid,
                         case.start,
                         case.goal,
@@ -141,7 +160,6 @@ def main():
                         map_path.name,
                         case.id,
                         dimension,
-                        config,
                     ),
                 )
     elif args.map_path:
@@ -159,9 +177,7 @@ def main():
             reference = 1.0
         dimension = "2D"
         save_result(
-            measure(
-                planner,
-                args.algorithm,
+            run_case(
                 grid,
                 start,
                 goal,
@@ -169,7 +185,6 @@ def main():
                 map_name,
                 args.scenario_index,
                 dimension,
-                config,
             ),
         )
     else:
@@ -180,9 +195,7 @@ def main():
         map_name = "demo"
         dimension = "2D"
         save_result(
-            measure(
-                planner,
-                args.algorithm,
+            run_case(
                 grid,
                 start,
                 goal,
@@ -190,7 +203,6 @@ def main():
                 map_name,
                 args.scenario_index,
                 dimension,
-                config,
             ),
         )
 

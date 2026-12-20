@@ -80,8 +80,8 @@ python scripts/run_algorithm.py theta
 ```
 
 Each command writes a result row to `results/individual/`.
-The 2D ACO implementation compiles a native C kernel on first use and requires
-`cc`, `gcc`, or `clang` to be available on `PATH`.
+The 2D ACO implementation compiles a C++17 kernel on first use.
+Install Clang++ or G++ on macOS, Linux or WSL2. Set `CXX` to select the compiler.
 
 ### Run a selected dataset scenario
 
@@ -128,7 +128,7 @@ result layout across algorithms:
 |---|---|---|
 | A* | Available | Every map and scenario in DAO, SC1, and Warframe |
 | JPS | Available | Shared manifest: 300 scenarios across 30 maps |
-| ACO | Planned | Intended to follow the full-dataset convention above |
+| ACO | Available | Shared manifest, 300 scenarios × 30 seeds |
 | Theta* | Planned | Intended to follow the full-dataset convention above |
 
 #### A*
@@ -156,6 +156,17 @@ python scripts/run_jps_benchmark.py --families dao sc1
 The existing JPS study uses its shared scenario manifest rather than every
 scenario in the datasets. It can be run separately from A*.
 
+#### ACO
+
+```bash
+python scripts/run_aco_benchmark.py --quick
+python scripts/run_aco_benchmark.py
+python -m pytest tests/test_aco.py
+```
+
+Quick runs 45 manifest queries with one seed. Full uses 30 seeds per query.
+See the [ACO guide](algorithms/aco/README.md) for variants and metrics.
+
 #### Run all available benchmark runners
 
 ```bash
@@ -163,12 +174,8 @@ bash scripts/run_all.sh --quick
 bash scripts/run_all.sh
 ```
 
-On Windows, run these commands from Git Bash. The combined script currently
-runs A* and JPS. When ACO and Theta* benchmark runners are implemented, add
-their commands and results here and include them in the combined runner.
-
-Until then, use `run_algorithm.py` for one-pass ACO or Theta* runs; these are
-not repeated benchmark studies.
+The combined script runs A*, JPS and ACO. Use WSL2 on Windows for the
+native ACO kernel.
 
 ## 5. Visualization
 
@@ -209,6 +216,7 @@ python -m pytest
 
 - `results/individual/`: one-off algorithm runs.
 - `results/a_star/`: A* benchmark results and visualizations.
+- `results/aco/` holds local ACO tables, convergence plots and example paths.
 - `results/jps/`: JPS benchmark results.
 - `results/<algorithm>/`: intended location for future algorithm benchmarks.
 

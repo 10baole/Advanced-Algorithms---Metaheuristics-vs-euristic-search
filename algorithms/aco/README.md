@@ -1,0 +1,140 @@
+# Ant Colony Optimization for 2D grids and 3D voxels
+
+The planner minimizes Euclidean path length between free cell centers.
+It uses the same graph as the team A* and JPS. DAO and SC1 have eight
+neighbors per interior cell, Warframe has 26. A diagonal must clear all
+cells of its bounding box. Vertical moves and detours in any direction
+are allowed. The original UAV experiment had additional heading, climb and
+altitude constraints and its results are excluded from this study.
+
+## Reproduce a run
+
+Run from the repository root on macOS, Linux or WSL2 with Python 3.12+.
+Install Xcode Command Line Tools on macOS or g++ on Linux/WSL2 for 2D.
+The first 2D call builds a temporary shared library with C++17. Set
+`CXX` to a compiler executable to override the search for c++, g++, clang++.
+The Python voxel planner can run independently.
+
+```sh
+bash scripts/setup.sh
+.venv/bin/python -m pytest tests/test_aco.py
+.venv/bin/python scripts/run_algorithm.py aco
+.venv/bin/python scripts/download_benchmarks.py --only archives
+.venv/bin/python scripts/run_algorithm.py aco --family dao --map den009d --scenario-index 3
+.venv/bin/python scripts/run_algorithm.py aco --family sc1 --map Aftershock --scenario-index 0 --aco-variant mmas
+.venv/bin/python scripts/run_algorithm.py aco --family warframe --map Simple --scenario-index 3
+bash scripts/run_aco_benchmark.sh --quick
+bash scripts/run_aco_benchmark.sh
+bash scripts/run_aco_benchmark.sh --variant mmas_heuristic --families dao sc1 --output results/aco/heuristic-2d
+```
+
+The individual runner writes one CSV per algorithm and replaces it on the
+next invocation. Set `--output` for separate runs. The built-in demo uses a
+placeholder reference of 1. Use scenario references for gap comparisons.
+
+```python
+from algorithms.registry import get_algorithm
+from common.grid import Grid2D
+from common.types import Config
+
+grid = Grid2D.from_rows([".....", "..@..", "....."])
+result = get_algorithm("aco")(grid, (0, 1), (4, 1),
+                              Config(seed=2026, ants=20, rounds=50, timeout=30))
+print(result.status, result.path, result.length)
+```
+
+## Algorithm and assumptions
+
+The C++17 kernel ports the team's 2D notebook. The Python 3D implementation
+adapts its global-best rule to sparse voxels. The dense-update test checks the
+notebook's three variants across 80 rounds. No notebook or saved path is
+needed at runtime.
+
+1. Use depth-first search with geometric neighbor ordering to find a feasible
+   path of cost L0. A search that exhausts the reachable component returns
+   `unreachable`. Equal endpoints yield a single point of cost zero.
+2. Each round starts independent self-avoiding walks from the source using
+   the same directed trails. Sample legal unvisited neighbors proportionally
+   to trail weight. Stop at the goal or a dead end. In 3D, stop early if the
+   distance traveled plus the unobstructed voxel distance cannot beat the
+   incumbent. Keep strict improvements from completed paths.
+3. After the round, multiply pheromone by 0.8 and add 1/L on each directed
+   edge of the best path so far, where L is its length. Clamp to the variant
+   bounds. The 2D kernel defers evaporation of untouched edges. The 3D
+   implementation stores only previously reinforced trails.
+4. Return the best path after all rounds. A cooperative timeout returns an
+   empty path with infinite length, even if DFS found a path earlier.
+
+| Variant | Initial trail | Minimum | Maximum | Transition multiplier |
+|---|---:|---:|---:|---|
+| `aco` | 0.5/L0 | 0.05/L0 | unbounded | 1 |
+| `mmas` | 5/L0 | 0.05/L0 | 5/L0 | 1 |
+| `mmas_heuristic` | 5/L0 | 0.05/L0 | 5/L0 | (1.5 + 0.5 progress)^4 |
+
+Progress is the decrease in unobstructed grid distance divided by step cost,
+clamped to [-1, 1]. The distance uses octile in 2D and, for sorted coordinate
+gaps a ≤ b ≤ c, a√3 + (b−a)√2 + c−b in 3D. The shared `weight` field does
+not select the ACO variant.
+
+DFS is complete on a finite grid with enough time. The incumbent always
+remains feasible and its cost never increases. Positive trail floors maintain
+exploration, but finite runs provide no guarantee of optimality. A successful
+run may return the initial DFS path. In a one-seed Quick check the SC1 median
+gap was about 92%, and none of the 15 Warframe queries improved on DFS.
+Check completed ants and improvement before interpreting success as evidence
+of optimization. These observations are specific to the smoke sample.
+
+For V cells, E directed legal edges, A ants, R rounds and bounded degree,
+setup and DFS take O(V + E) worst-case time. Each round takes O(A V + E)
+worst-case time including trail updates. Working space is O(V + E + R)
+including history. The 2D kernel allocates arrays for the full padded map.
+Voxel storage scales with explored cells and cached transitions.
+
+Background: Stützle and Dorigo (2002), *A Short Convergence Proof for a Class
+of Ant Colony Optimization Algorithms*, IEEE Transactions on Evolutionary
+Computation 6(4), 358–365. The grid encoding, initialization, heuristic,
+stopping rule and variants here are implementation choices.
+
+## Protocol and output
+
+The study verifies map hashes, endpoints and A* references against
+`benchmarks/manifests/scenario-manifest.csv`. Scenario IDs are zero-based.
+Quick uses the first three maps and first five selected cases per map in
+each family. Full uses 100 queries per family with seeds 2026 through 2055.
+Use at least 30 seeds for reported stochastic results. The 45-run Quick
+check only tests integration.
+
+Defaults are 20 ants, 50 rounds, 120 seconds per study invocation of the
+planner (30 seconds in the individual CLI) and one worker. Options include
+`--ants`, `--rounds` (1–4096), `--timeout`, `--repeats`, `--seed`,
+`--workers`, `--families`, `--manifest`, `--variant` and `--output`.
+Use the same seed range, maps and budgets for variant comparisons. Use a
+separate output directory for partial runs. The default folders are
+`results/aco/quick` and `results/aco/full`, with an intermediate variant
+folder for MMAS runs.
+
+- `raw.csv` records each timed run. Timing includes planner workspace setup,
+  DFS and all rounds. Parsing, compilation, validation and plotting are
+  outside the measured region. The separate memory run uses the first seed.
+  Peak bytes are the Python tracemalloc peak plus requested native grid
+  payload, an estimate excluding allocator overhead and the input grid.
+- `cost_time.csv.gz` records elapsed seconds and incumbent length after
+  initialization and each completed round. Round zero denotes DFS.
+- `queries.csv` reports median and quartiles per scenario. Length, gap and
+  improvement use successful runs. Runtime and search counters use all runs.
+  Gap is 100 × (length / grid optimum − 1), zero for stationary paths.
+- `summary.csv`, `report.md` and `metadata.json` describe family-level results,
+  arguments, machine and versions. Success rate counts individual runs.
+- `common/aco_results.csv` follows the team schema plus family. One success
+  suffices to mark a query solved. Otherwise timeout takes precedence over
+  unreachable. Failed lengths and gaps are infinite. Compare only these
+  common CSVs, joining by family, map name and scenario.
+- `paths.png`, `gap.png`, `loglog.png` and `convergence.png` show example
+  paths, gaps, runtime versus reference length and median normalized cost.
+
+Expanded counts DFS and ant states processed for outgoing moves. Generated
+counts initial states and forward moves, including repeated visits across
+ants. Checks (evaluations in the shared CSV) count the initial nontrivial
+solution and completed ant paths. These differ from JPS voxel scans and
+Theta* visibility checks. Compare runtimes with the native 2D implementation
+and Python 3D implementation clearly identified.

@@ -35,3 +35,6 @@ echo "Running A* benchmark"
 
 echo "Running JPS benchmark"
 "$PYTHON" scripts/run_jps_benchmark.py "${args[@]}"
+
+echo "Running ACO benchmark"
+"$PYTHON" scripts/run_aco_benchmark.py "${args[@]}"
