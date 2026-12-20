@@ -49,6 +49,25 @@ bash scripts/run_algorithm.sh a_star \
   --scenario-index 0
 ```
 
+Run an algorithm on every scenario for every map in one MovingAI dataset:
+
+```sh
+bash scripts/run_algorithm.sh a_star --family dao --output results/dao
+bash scripts/run_algorithm.sh a_star --family sc1 --output results/sc1
+```
+
+Use `--map-limit X` to run only the first X maps (sorted by filename), for example:
+
+```sh
+bash scripts/run_algorithm.sh a_star --family dao --map-limit 5 --output results/dao-sample
+```
+
+These commands write one combined CSV per dataset, with one result row per
+scenario. Each row is saved as soon as its scenario finishes, so completed
+results remain available if the run is interrupted. Ensure the corresponding
+maps and scenario files are present under
+`data/dao-map` and `data/dao-scen`, or `data/sc1-map` and `data/sc1-scen`.
+
 ## Run and compare all algorithms
 
 ```sh

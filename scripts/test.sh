@@ -7,6 +7,8 @@ PYTHON="${PYTHON:-python3}"
 
 if [[ -x .venv/bin/python ]]; then
   PYTHON=".venv/bin/python"
+elif [[ -x .venv/Scripts/python.exe ]]; then
+  PYTHON=".venv/Scripts/python.exe"
 fi
 
 exec "$PYTHON" -m pytest "$@"
