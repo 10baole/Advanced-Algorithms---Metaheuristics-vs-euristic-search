@@ -110,74 +110,135 @@ filename. For 3D runs, set `--family warframe`.
 
 ## 4. Benchmark algorithms
 
-Dedicated benchmark runners are being added per algorithm. The intended
-full-dataset convention is to use the same datasets, quick/full modes, and
-result layout across algorithms:
+Run from the repository root after setup and dataset download. A scenario
+is a start–goal pair on one map. Join results by `family`, `map` and
+`scenario`. For ACO comparisons also match the seed.
 
-- **Full:** every map and scenario in DAO, SC1, and Warframe, with three timed
-  repetitions by default.
-- **Quick:** the first three sorted maps and first five scenarios per family,
-  with one timed repetition.
-- **Options:** select families with `--families` and choose an output directory
-  with `--output`.
-- **Results:** save each study under `results/<algorithm>/{quick|full}/`.
-
-### Available benchmark runners
-
-| Algorithm | Status | Current full-run inputs |
-|---|---|---|
-| A* | Available | Every map and scenario in DAO, SC1, and Warframe |
-| JPS | Available | Shared manifest: 300 scenarios across 30 maps |
-| ACO | Available | Shared manifest, 300 scenarios × 30 seeds |
-| Theta* | Planned | Intended to follow the full-dataset convention above |
-
-#### A*
+### Run the four studies
 
 ```bash
-python scripts/run_a_star_benchmark.py --quick
-python scripts/run_a_star_benchmark.py
-python scripts/run_a_star_benchmark.py --families dao sc1
-```
-
-The plain command runs all three dataset families. It shows a progress bar and
-checkpoints its raw, per-query, and shared CSV files after each completed
-scenario. It also writes `loglog.png`, plotting runtime and expanded nodes
-against reference path length. Restarting begins a fresh run rather than
-resuming.
-
-#### JPS
-
-```bash
-python scripts/run_jps_benchmark.py --quick
-python scripts/run_jps_benchmark.py
-python scripts/run_jps_benchmark.py --families dao sc1
-```
-
-The existing JPS study uses its shared scenario manifest rather than every
-scenario in the datasets. It can be run separately from A*.
-
-#### ACO
-
-```bash
-python scripts/run_aco_benchmark.py --quick
-python scripts/run_aco_benchmark.py
-python -m pytest tests/test_aco.py
-```
-
-Quick runs 45 manifest queries with one seed. Full uses 30 seeds per query.
-Add `--variant repair` for ACO Improvement and `--repeats 100` for 100 seeds.
-The default remains the original ACO.
-See the [ACO guide](algorithms/aco/README.md) for variants and metrics.
-
-#### Run all available benchmark runners
-
-```bash
+# Smoke test, up to 3 maps × 5 scenarios per family, one seed for ACO
 bash scripts/run_all.sh --quick
-bash scripts/run_all.sh
+
+# 2D only, up to 200 queries, 100 seeds per query for ACO
+bash scripts/run_all.sh --families dao sc1 --maps 10 --scenarios 10 --repeats 100
+
+# The team's fixed set of 300 queries across DAO, SC1 and Warframe
+bash scripts/run_all.sh --manifest benchmarks/manifests/scenario-manifest.csv --repeats 100
 ```
 
-The combined script runs A*, JPS and ACO. Use WSL2 on Windows for the
-native ACO kernel.
+The script runs the studies sequentially in separate output folders. It
+forwards `--repeats` only to ACO. Run an individual script for `--output`,
+`--workers` or other runner-specific options.
+
+| Runner | Timed searches per selected scenario | Additional work |
+|---|---:|---|
+| A* | 1 | Standalone baseline |
+| JPS | 1 JPS and 1 A* | Independent paired study with its own A* run, weight sweep, 3D jump-limit sweeps and profiling |
+| Theta* | 1 | Scenarios distributed across workers |
+| ACO | 50 by default, 1 in quick mode | Consecutive seeds starting at 2026. Use `--repeats 100` for the team's extended experiment |
+
+Both ACO variants use at least 50 seeds per scenario for regular studies.
+Choose the count with `--repeats N` on either the ACO runner or `run_all.sh`.
+For example, 50 seeds cover 2026–2075 and 100 cover 2026–2125 with the
+default starting seed. Smaller counts require `--quick` for smoke tests.
+Changing the count requires a separate output folder or a fresh checkpoint.
+
+Each planner also gets a separate untimed memory run per scenario to keep
+`tracemalloc` overhead out of runtime. The JPS study does not read the
+standalone A* output. When running all four, A* therefore appears in two
+independent reports. The JPS diagnostics can take longer than the primary
+measurements.
+
+### Choose the same scenarios
+
+| Option | Default | Selection |
+|---|---|---|
+| `--families dao sc1 warframe` | all three | Supply one or more families |
+| `--maps N` | all | Up to N maps per family, evenly spread by sorted filename |
+| `--scenarios K` | all eligible | Up to K scenarios per map, drawn at random without replacement |
+| `--selection-seed S` | 2026 | Seed of the scenario draw. The same for every runner |
+| `--max-length-3d L` | 250 | Exclude Warframe reference lengths above L. Use 0 to disable this cap |
+| `--manifest PATH` | downloaded datasets | Restrict selection to verified manifest rows |
+| `--quick` | off | Fill in missing limits with 3 maps per family and 5 scenarios per map |
+
+**Without limits, the runners process every eligible scenario.** This can
+take days for ACO. Use explicit limits or a manifest for routine runs.
+The selector drops zero-length cases and applies the 3D cap. It then draws
+K scenarios per map at random, seeded by the selection seed, the family and
+the map name. The sample therefore follows each map's own spread of path
+lengths, short and long. Every runner draws the same scenarios, and the draw
+does not depend on which other maps are selected. With one seed, a larger K
+keeps every scenario of a smaller K and adds more. A different
+`--selection-seed` is added to the folder name, for example `maps2-scen3-seed7`.
+A manifest still goes through these filters.
+
+### Individual runs and checkpoints
+
+```bash
+python scripts/run_a_star_benchmark.py --maps 2 --scenarios 3
+python scripts/run_jps_benchmark.py --maps 2 --scenarios 3
+python scripts/run_theta_benchmark.py --maps 2 --scenarios 3 --workers 4
+python scripts/run_aco_benchmark.py --maps 2 --scenarios 3 --workers 4 --repeats 100
+```
+
+For this example, open `results/<algorithm>/maps2-scen3/report.md`. The
+algorithm folders are `a_star`, `jps`, `theta` and `aco`. Other selection
+names include `quick`, `full` and `manifest`. Inspect `raw.csv` for individual
+runs, `queries.csv` for per-query metrics, `summary.csv` for aggregates and
+`metadata.json` for settings and resume counts.
+
+- **Resume** by repeating the same command. Every runner saves after each
+  scenario. ACO saves a scenario only when all its seeds have finished, so
+  an interruption loses at most one scenario per worker. JPS also saves
+  each completed diagnostic phase. An interrupted phase restarts.
+- **Completeness** is checked on resume. A saved scenario that lacks a run,
+  a seed or another expected row, or an ACO seed without convergence data,
+  is discarded and runs again. Reports are written only when every selected
+  scenario is complete.
+- **Progress** is recorded in `done.csv`, one committed scenario per row.
+  ACO keeps temporary convergence data in `cost_time.partial.csv` and
+  publishes `cost_time.csv.gz` at completion.
+- **Change settings** with a different `--output` folder on the individual
+  runner. The checkpoint checks the selected cases, algorithm and measurement
+  settings, including worker count for parallel runs. Only one process can
+  write a given folder. Older result folders may lack compatible checkpoints.
+- **Start over** with `--fresh` only when you intend to discard saved progress.
+  With `run_all.sh` this applies to all four studies.
+
+### ACO Improvement (ACO-Repair)
+
+The objective and legal grid moves stay the same in 2D and 3D. The baseline
+uses depth-first search for a feasible path. Each ant then tries to construct
+a complete route from the start. The experimental `repair` variant changes
+how the initial solution is built and how ants improve it.
+
+1. Greedy best-first search prioritizes the frontier cell with the smallest
+   obstacle-free grid distance to the goal.
+2. Each ant selects a segment of 4, 8, 16, 32 or 64 edges, capped at the path
+   length. It skips segments already at their geometric lower bound.
+3. The ant samples legal moves with weights proportional to the square root
+   of directed pheromone. Each step must reduce the remaining grid distance
+   by its cost. A shorter replacement is available to the next ant immediately.
+4. Both variants evaporate 20% of pheromone per round and reinforce the best
+   route by 1/L per edge. Repair stops early if the complete path reaches
+   the obstacle-free lower bound.
+
+Repair can miss shortcuts requiring detours. A repair attempt and a full ant
+walk can require very different amounts of work. Compare path length, success,
+runtime and search counters together. The baseline 2D kernel uses C++17,
+while Repair runs in Python. See the [ACO guide](algorithms/aco/README.md).
+
+```bash
+# Run from the same shell, with matching scenarios, budgets, workers and seeds
+study=results/aco/paired-2d
+python scripts/run_aco_benchmark.py --families dao sc1 --maps 2 --scenarios 3 --workers 4 --repeats 100 --output "$study/base"
+python scripts/run_aco_benchmark.py --families dao sc1 --maps 2 --scenarios 3 --workers 4 --repeats 100 --variant repair --output "$study/repair"
+python scripts/compare_aco.py "$study"
+```
+
+Open `results/aco/paired-2d/report.md` for the paired comparison.
+The all-runner script benchmarks the baseline ACO variant only.
 
 ## 5. Visualization
 
@@ -220,7 +281,7 @@ python -m pytest
 - `results/a_star/`: A* benchmark results and visualizations.
 - `results/aco/` holds local ACO tables, convergence plots and example paths.
 - `results/jps/`: JPS benchmark results.
-- `results/<algorithm>/`: intended location for future algorithm benchmarks.
+- `results/theta/`: Theta* benchmark results.
 
 Downloaded datasets are git-ignored. Generated results are written under
 `results/`; the JPS full-run reference output is tracked in the repository.

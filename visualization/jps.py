@@ -6,7 +6,7 @@ from matplotlib.figure import Figure
 
 from algorithms.jps import jps
 from common.grid import Grid, Point
-from visualization.scaling import loglog
+from visualization.scaling import ALGORITHM_COLORS, loglog
 
 # Illustration grid from the team report: a straight jump needs the
 # perpendicular forced neighbour, otherwise JPS returns 13.49 instead of 12.07.
@@ -57,7 +57,7 @@ def footprint(ax: plt.Axes, grid: Grid, start: Point, goal: Point, title: str,
         ax.scatter(xs, ys, s=4, color="#6b7a80", alpha=0.6, label=f"JPS scanned ({result.checks})")
     if result.path:
         xs, ys = zip(*result.path)
-        ax.plot(xs, ys, color=ALGO_COLORS["JPS"], linewidth=2, label=f"JPS path = {result.length:.2f}")
+        ax.plot(xs, ys, color=ALGORITHM_COLORS["JPS"], linewidth=2, label=f"JPS path = {result.length:.2f}")
         jx, jy = zip(*trace["jump_points"])
         ax.scatter(jx, jy, s=40, color="#c0392b", zorder=3, label=f"Jump points on path ({len(jx)})")
     ax.scatter(*start, s=80, marker="o", color="black", zorder=4)

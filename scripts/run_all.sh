@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eo pipefail  # Bash 3.2 treats empty arrays as unset under nounset.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -20,21 +20,36 @@ if ! command -v "$PYTHON" >/dev/null 2>&1 && [[ ! -x "$PYTHON" ]]; then
   fi
 fi
 
-if [[ $# -gt 1 ]] || { [[ $# -eq 1 ]] && [[ "$1" != "--quick" ]]; }; then
-  echo "Usage: bash scripts/run_all.sh [--quick]" >&2
-  exit 2
+# Selection and timeout apply to all runners. Only ACO repeats timed runs.
+shared=()
+aco=()
+quick=false
+while (($#)); do
+  case "$1" in
+    --quick) quick=true; shared+=("$1") ;;
+    --output|--output=*) echo "Each runner needs its own output folder." >&2; exit 2 ;;
+    --repeats)
+      if (($# < 2)); then echo "--repeats requires a count" >&2; exit 2; fi
+      repeats="$2"
+      aco+=("$1" "$2")
+      shift ;;
+    --repeats=*) repeats="${1#*=}"; aco+=("$1") ;;
+    *) shared+=("$1") ;;
+  esac
+  shift
+done
+
+# Reject an invalid ACO count before starting the other three studies.
+if (( ${#aco[@]} )); then
+  minimum=50
+  if [[ "$quick" == true ]]; then minimum=1; fi
+  if [[ ! "$repeats" =~ ^[0-9]+$ ]] || (( 10#$repeats < minimum )); then
+    echo "ACO --repeats must be at least $minimum for this run." >&2
+    exit 2
+  fi
 fi
 
-args=()
-if [[ $# -eq 1 ]]; then
-  args=(--quick)
-fi
-
-echo "Running A* benchmark"
-"$PYTHON" scripts/run_a_star_benchmark.py "${args[@]}"
-
-echo "Running JPS benchmark"
-"$PYTHON" scripts/run_jps_benchmark.py "${args[@]}"
-
-echo "Running ACO benchmark"
-"$PYTHON" scripts/run_aco_benchmark.py "${args[@]}"
+"$PYTHON" scripts/run_a_star_benchmark.py "${shared[@]}"
+"$PYTHON" scripts/run_jps_benchmark.py "${shared[@]}"
+"$PYTHON" scripts/run_theta_benchmark.py "${shared[@]}"
+"$PYTHON" scripts/run_aco_benchmark.py "${shared[@]}" "${aco[@]}"

@@ -14,6 +14,17 @@ from scipy.stats import wilcoxon
 
 KEY = ["family", "map", "scenario"]
 EPS = 1e-6
+SELECTION = ("families", "maps", "scenarios", "max_length_3d", "manifest_sha256")
+
+
+def queries_of(metadata):
+    """The settings that decide which queries a study ran.
+
+    Studies written before query selection existed only record their manifest.
+    """
+    if "selection" not in metadata:
+        return {"manifest_sha256": metadata["manifest_sha256"]}
+    return {key: metadata["selection"][key] for key in SELECTION}
 
 
 def read_runs(folder, metadata):
@@ -102,11 +113,11 @@ def main():
     out = parser.parse_args().folder
     dirs = [out / "base", out / "repair"]
     a, b = [json.loads((p / "metadata.json").read_text()) for p in dirs]
-    if a["manifest_sha256"] != b["manifest_sha256"] or (
+    if queries_of(a) != queries_of(b) or (
         a["arguments"]["variant"],
         b["arguments"]["variant"],
     ) != ("aco", "repair"):
-        parser.error("Expected aco and repair on the same manifest")
+        parser.error("Expected aco and repair on the same selected queries")
     rows = paired(read_runs(dirs[0], a), read_runs(dirs[1], b))
     q, table = summarize(rows)
     rows.to_csv(out / "paired.csv", index=False)

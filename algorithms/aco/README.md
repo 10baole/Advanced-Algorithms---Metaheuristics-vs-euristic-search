@@ -24,7 +24,7 @@ bash scripts/setup.sh
 .venv/bin/python scripts/run_algorithm.py aco --family sc1 --map Aftershock --scenario-index 0 --aco-variant mmas
 .venv/bin/python scripts/run_algorithm.py aco --family warframe --map Simple --scenario-index 3
 bash scripts/run_aco_benchmark.sh --quick
-bash scripts/run_aco_benchmark.sh
+bash scripts/run_aco_benchmark.sh --manifest benchmarks/manifests/scenario-manifest.csv --repeats 100
 bash scripts/run_aco_benchmark.sh --variant mmas_heuristic --families dao sc1 --output results/aco/heuristic-2d
 ```
 
@@ -97,12 +97,13 @@ stopping rule and variants here are implementation choices.
 
 ## Protocol and output
 
-The study verifies map hashes, endpoints and A* references against
-`benchmarks/manifests/scenario-manifest.csv`. Scenario IDs are zero-based.
-Quick uses the first three maps and first five selected cases per map in
-each family. Full uses 100 queries per family with seeds 2026 through 2055.
-Use at least 30 seeds for reported stochastic results. The 45-run Quick
-check only tests integration.
+The [shared selector](../../README.md#4-benchmark-algorithms) uses the
+downloaded datasets by default. Use `--manifest benchmarks/manifests/scenario-manifest.csv`
+to verify map hashes, endpoints and references for the team's fixed queries.
+Scenario IDs are zero-based. Quick mode spreads three maps per family and
+draws five random scenarios per map, with one seed. Normal runs
+default to 50 seeds (2026–2075) and require at least 50. Use `--repeats 100`
+for the extended study (2026–2125). Only `--quick` allows smaller samples.
 
 Defaults are 20 ants, 50 rounds, 120 seconds per study invocation of the
 planner (30 seconds in the individual CLI) and one worker. Options include
@@ -177,8 +178,8 @@ The modified proposal distribution excludes some feasible walks, so the
 paper's asymptotic argument cannot simply be applied to this variant.
 
 ```sh
-bash scripts/run_aco_benchmark.sh --quick --repeats 30 --workers 3 --output results/aco/paired/base
-bash scripts/run_aco_benchmark.sh --quick --repeats 30 --workers 3 --variant repair --output results/aco/paired/repair
+bash scripts/run_aco_benchmark.sh --quick --repeats 50 --workers 3 --output results/aco/paired/base
+bash scripts/run_aco_benchmark.sh --quick --repeats 50 --workers 3 --variant repair --output results/aco/paired/repair
 .venv/bin/python scripts/compare_aco.py results/aco/paired
 ```
 

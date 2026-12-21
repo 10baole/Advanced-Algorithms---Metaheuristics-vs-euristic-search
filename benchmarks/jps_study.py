@@ -17,7 +17,7 @@ import itertools
 import math
 import pstats
 import random
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -143,24 +143,42 @@ def cases(tasks: list[Task]) -> Iterator[tuple[str, Grid | VoxelGrid, Scenario]]
 
 def run(
     tasks: list[Task],
-    repeats: int = 3,
+    repeats: int = 1,
     timeout: float = 120.0,
     seed: int = 2026,
     progress: Callable[[str], None] = lambda _: None,
+    on_query: Callable[[list[dict[str, object]]], None] | None = None,
+    skip: Container[tuple[str, str, int]] = frozenset(),
 ) -> pd.DataFrame:
-    """Timed repetitions plus one untimed ``tracemalloc`` run per planner and query."""
-    records = []
+    """Timed repetitions plus one untimed ``tracemalloc`` run per planner and query.
+
+    ``on_query`` receives the rows of both planners after each query, for
+    checkpointing. Queries whose ``(family, map, scenario)`` key is in
+    ``skip`` were finished by an earlier run and are left out.
+    """
+    records: list[dict[str, object]] = []
     config = Config(timeout=timeout, seed=seed)
     begin = perf_counter()
     for task in tasks:
-        for case in task.cases:
+        pending = [
+            case
+            for case in task.cases
+            if (task.family, task.map, case.id) not in skip
+        ]
+        if not pending:
+            continue
+        for case in pending:
+            query_rows: list[dict[str, object]] = []
             for key, label in PLANNERS.items():
                 planner = native(BASE[key])
                 runs = list(measure(label, planner, task.grid, case, config, repeats))
                 peak = peak_memory(planner, task.grid, case, config)
                 for row in runs:
-                    records.append(dict(family=task.family, dimension=DIMENSION[task.family],
-                                        peak_kib=peak / 1024, **row))
+                    query_rows.append(dict(family=task.family, dimension=DIMENSION[task.family],
+                                           peak_kib=peak / 1024, **row))
+            records.extend(query_rows)
+            if on_query is not None:
+                on_query(query_rows)
         progress(f"{task.family}/{task.map}: done after {perf_counter() - begin:.1f} s")
     return pd.DataFrame(records)
 
@@ -229,7 +247,7 @@ def summary(queries: pd.DataFrame) -> pd.DataFrame:
 
 def paired(queries: pd.DataFrame) -> pd.DataFrame:
     """Per-query wide table: JPS and A* side by side."""
-    wide = queries.pivot_table(index=["family", "map", "scenario"], columns="algorithm",
+    wide = queries.pivot(index=["family", "map", "scenario"], columns="algorithm",
                                values=["reference", "length", "ms", "expanded", "generated",
                                        "checks", "peak_kib"])
     wide.columns = [f"{metric}_{'jps' if algo == 'JPS' else 'astar'}" for metric, algo in wide.columns]
@@ -260,7 +278,9 @@ def wilcoxon(pairs: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for family, g in pairs.groupby("family", sort=False):
         for metric in ("ms", "expanded", "peak_kib"):
-            diff = g[f"{metric}_jps"] - g[f"{metric}_astar"]
+            diff = (g[f"{metric}_jps"] - g[f"{metric}_astar"]).dropna()
+            if len(diff) < 2:
+                continue
             test = stats.wilcoxon(diff, alternative="less") if diff.any() else None
             rows.append({
                 "family": family, "metric": metric, "n": len(diff),
@@ -275,7 +295,8 @@ def ablation_length(pairs: pd.DataFrame) -> pd.DataFrame:
     """Pruning benefit by optimal-length quartile (JPS without pruning is A*)."""
     p = pairs.copy()
     p["quartile"] = p.groupby("family")["reference"].transform(
-        lambda s: pd.qcut(s, 4, labels=["Q1 short", "Q2", "Q3", "Q4 long"]))
+        lambda s: pd.qcut(s, 4, labels=False, duplicates="drop").fillna(0).map(
+            {0: "Q1 short", 1: "Q2", 2: "Q3", 3: "Q4 long"}))
     p["expanded_ratio"] = p["expanded_jps"] / p["expanded_astar"].clip(lower=1)
     p["runtime_ratio"] = p["ms_jps"] / p["ms_astar"]
     return (p.groupby(["family", "quartile"], observed=True, sort=False)
@@ -331,7 +352,7 @@ def scaling(queries: pd.DataFrame) -> pd.DataFrame:
     for (family, algorithm), g in queries.groupby(["family", "algorithm"], sort=False):
         for metric in ("ms", "expanded"):
             d = g[(g["reference"] > 0) & (g[metric] > 0)]
-            if len(d) < 2:
+            if d["reference"].nunique() < 2:
                 continue
             slope, _ = np.polyfit(np.log(d["reference"]), np.log(d[metric]), 1)
             rows.append({"family": family, "algorithm": algorithm, "metric": metric, "slope": slope})

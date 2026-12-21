@@ -25,9 +25,9 @@ bash scripts/setup.sh
 python scripts/download_benchmarks.py        # or unpack into data/<family>-map, data/<family>-scen, data/voxels/warframe
 python -m pytest tests/test_jps.py
 python scripts/run_jps_benchmark.py --quick    # 3 maps x 5 queries per family, 1 repetition
-python scripts/run_jps_benchmark.py            # all 300 queries, 3 repetitions (about 3-4 h, mostly A* on Warframe)
-python scripts/run_jps_benchmark.py --families warframe --repeats 1 --output results/jps/3d   # 3D only, about 1.5 h
-python scripts/run_jps_benchmark.py --families dao sc1 --output results/jps/2d   # 2D only, about 15 min
+python scripts/run_jps_benchmark.py --manifest benchmarks/manifests/scenario-manifest.csv  # team queries
+python scripts/run_jps_benchmark.py --families warframe --maps 2 --scenarios 3 --output results/jps/3d
+python scripts/run_jps_benchmark.py --families dao sc1 --maps 2 --scenarios 3 --output results/jps/2d
 python scripts/run_algorithm.py jps --family warframe --map Simple --scenario-index 3
 ```
 
@@ -122,7 +122,7 @@ The papers give hand-derived forced-neighbour rules for 2D only. With 26 arrival
 |---|---|
 | Queries | `benchmarks/manifests/scenario-manifest.csv`: 10 maps × 10 queries for DAO, SC1 and Warframe (300), stratified by optimal length (Warframe: optimal length ≤ 250), seed 2026. Map SHA-256, endpoints and reference lengths are checked against `data/` before running |
 | Baseline | team A* (`algorithms/a_star`), same moves and octile heuristic, ties by smaller h |
-| Runtime | 3 timed searches per query (seeds 2026–2028), median reported; map parsing and validation are outside the timed region |
+| Runtime | Current runner measures JPS and A* once each per query (seed 2026). Map parsing and validation are outside the timed region. |
 | Memory | one extra untimed search under `tracemalloc` (`benchmark.peak_memory`): OPEN, CLOSED, g, parent; the grid is excluded |
 | Timeout | 120 s cooperative budget per search |
 | Tuning | JPS-3D jump bound only, on 100 held-out Warframe queries disjoint from the manifest (seed 2027); w is an ablation, not tuned |
@@ -132,7 +132,7 @@ The papers give hand-derived forced-neighbour rules for 2D only. With 26 arrival
 
 ## Results
 
-Every table is in `results/jps/full/report.md` and the CSV files next to it. The committed results come from a 4-CPU Linux container (Python 3.13, see `metadata.json`), merged from two runs of the script with the final code: DAO and SC1 with 3 timed repetitions, Warframe with 1 because the team A* needs about 1.5 h per repetition there. A default run of `python scripts/run_jps_benchmark.py` regenerates every table in one go with 3 repetitions (about 3–4 h on a similar machine); machine-independent columns are identical, runtimes differ with the hardware. The numbers below are medians over 100 queries per family; ratios are taken per query (same query, same machine), then the median.
+Every table is in `results/jps/full/report.md` and the CSV files next to it. The committed results come from a 4-CPU Linux container (Python 3.13, see `metadata.json`), merged from two runs of the script with the final code: DAO and SC1 with 3 timed repetitions, Warframe with 1 because the team A* needs about 1.5 h per repetition there. The current independent runner times JPS and A* once each per query. Use the manifest command above for the historical selection. The numbers below are medians over 100 queries per family; ratios are taken per query (same query, same machine), then the median.
 
 **Machine-independent metrics** (deterministic for a given manifest):
 

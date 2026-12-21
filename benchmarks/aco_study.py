@@ -1,9 +1,10 @@
-"""Replicated ACO runs over the shared MovingAI manifest."""
+"""Replicated ACO runs over the selected MovingAI and Warframe queries."""
 
 import itertools
 import math
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict
+from functools import lru_cache
 
 import pandas as pd
 
@@ -12,10 +13,18 @@ from benchmarks.benchmark import measure, peak_memory
 from benchmarks.jps_study import DIMENSION, load, native
 from benchmarks.metrics import BenchmarkResult
 
+HISTORY_COLUMNS = ["family", "map", "scenario", "seed", "round", "seconds", "length"]
+
+
+@lru_cache(maxsize=2)
+def cached_load(family, name):
+    """Per-process map cache: consecutive scenario jobs usually share a map."""
+    return load(family, name)
+
 
 def run_map(job):
     family, name, ids, config, repeats = job
-    _, grid, cases = load(family, name)
+    _, grid, cases = cached_load(family, name)
     by_id = {c.id: c for c in cases}
     warm_up(family, config.aco_variant)
     records, history = [], []
@@ -88,31 +97,43 @@ def run_map(job):
     return records, history, example
 
 
-def run(tasks, config, repeats, workers):
+def run(tasks, config, repeats, workers, on_query=None, skip=frozenset(), progress=print):
+    """Replicated runs of every selected query, one job per scenario.
+
+    ``on_query(rows, history, example)`` receives each finished scenario with
+    all its seeds, for checkpointing, so an interruption loses at most one
+    scenario per worker. Queries whose ``(family, map, scenario)`` key is in
+    ``skip`` were finished by an earlier run and are left out.
+    """
     jobs = [
-        (t.family, t.map, tuple(c.id for c in t.cases), config, repeats) for t in tasks
+        (t.family, t.map, (c.id,), config, repeats)
+        for t in tasks
+        for c in t.cases
+        if (t.family, t.map, c.id) not in skip
     ]
     records, history, examples = [], [], {}
 
-    def collect(results):
-        for job, (rows, points, example) in zip(jobs, results, strict=True):
-            records.extend(rows)
-            history.extend(points)
-            if example:
-                examples.setdefault(job[0], example)
-            print(job[0], job[1], len(rows), "runs", flush=True)
+    def collect(job, result):
+        rows, points, example = result
+        records.extend(rows)
+        history.extend(points)
+        if example:
+            examples.setdefault(job[0], example)
+        if on_query is not None:
+            on_query(rows, points, example)
+        progress(f"{job[0]} {job[1]} #{job[2][0]}: {len(rows)} runs")
 
     if workers == 1:
-        collect(map(run_map, jobs))
+        for job in jobs:
+            collect(job, run_map(job))
     else:
         with ProcessPoolExecutor(workers) as pool:
-            collect(pool.map(run_map, jobs))
+            futures = {pool.submit(run_map, job): job for job in jobs}
+            for future in as_completed(futures):
+                collect(futures[future], future.result())
     return (
         pd.DataFrame(records),
-        pd.DataFrame(
-            history,
-            columns=["family", "map", "scenario", "seed", "round", "seconds", "length"],
-        ),
+        pd.DataFrame(history, columns=HISTORY_COLUMNS),
         examples,
     )
 
