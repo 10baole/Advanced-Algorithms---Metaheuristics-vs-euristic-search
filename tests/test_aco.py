@@ -91,7 +91,8 @@ def test_missing_compiler(monkeypatch):
 
 
 @pytest.mark.parametrize("dim", [2, 3])
-def test_random_grids(dim):
+@pytest.mark.parametrize("variant", ["aco", "repair"])
+def test_random_grids(dim, variant):
     rng = random.Random(72)
     start, goal = (0,) * dim, (4,) * dim
     for _ in range(20):
@@ -111,7 +112,7 @@ def test_random_grids(dim):
             )
         )
         optimum = grid_optimum(grid, start, goal)
-        r = plan(grid, start, goal, SMALL)
+        r = plan(grid, start, goal, Config(ants=4, rounds=5, aco_variant=variant))
         if math.isinf(optimum):
             assert r.status == "unreachable"
         else:
@@ -160,6 +161,11 @@ def test_rollup():
         ]
     )
     q = per_query(raw)
+    repair = common_rows(
+        per_query(raw.assign(variant="repair", peak_memory_bytes=math.nan))
+    )
+    assert repair.algorithm.iloc[0] == "aco_repair"
+    assert pd.isna(repair.peak_memory_bytes.iloc[0])
     assert q.success_rate.iloc[0] == pytest.approx(2 / 3)
     common = common_rows(q)
     assert list(common) == [f.name for f in fields(BenchmarkResult)] + ["family"]
@@ -275,3 +281,107 @@ def test_dense_reference(variant):
     assert t.completed == completed and t.ant_steps == steps
     assert t.native_bytes > 0 and r.checks == 1 + completed
     assert r.expanded == t.init_steps + steps + t.attempted - completed
+
+
+def test_repair_improves_greedy_seed():
+    grid = Grid(
+        (
+            ".@...@@@",
+            "..@@....",
+            ".....@..",
+            "........",
+            "...@..@.",
+            ".@...@@.",
+            ".....@..",
+            "@.......",
+        )
+    )
+    trace = Trace()
+    result = plan(
+        grid,
+        (0, 0),
+        (7, 7),
+        Config(aco_variant="repair", ants=10, rounds=10),
+        trace=trace,
+    )
+    assert result.length < trace.history[0][1]
+    assert trace.completed > 0
+    assert len(set(result.path)) == len(result.path)
+    assert all(y[1] <= x[1] for x, y in pairwise(trace.history))
+    assert all(q in grid.neighbors(p) for p, q in pairwise(result.path))
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_repair_moves_match_obstacle_free_lower_bound(dim):
+    from algorithms.aco.repair import distance, moves
+
+    p = (0,) * dim
+    for target in product(range(-2, 3), repeat=dim):
+        expected = {
+            q
+            for q in product((-1, 0, 1), repeat=dim)
+            if q != p
+            and math.isclose(math.dist(p, q) + distance(q, target), distance(p, target))
+        }
+        assert set(moves(p, target)) == expected
+
+
+def test_repair_stops_at_lower_bound(monkeypatch):
+    monkeypatch.setenv("CXX", "missing-compiler")
+    t = Trace()
+    r = plan(Grid((".....",)), (0, 0), (4, 0), Config(aco_variant="repair"), trace=t)
+    assert r.length == 4 and t.attempted == 0 and len(t.history) == 1
+
+
+def test_pair_queries_by_seed_and_reject_budget_changes():
+    from scripts.compare_aco import paired, summarize
+
+    base = pd.DataFrame(
+        {
+            "family": "dao",
+            "map": "tiny",
+            "scenario": 1,
+            "seed": [1, 2, 3],
+            "start": "(0, 0)",
+            "goal": "(2, 0)",
+            "ants": 20,
+            "rounds": 50,
+            "reference": 2.0,
+            "valid": True,
+            "initial_length": 5.0,
+            "timeout": 120.0,
+            "length": [3.0, 4.0, 5.0],
+            "ms": 1.0,
+            "peak_memory_bytes": 10,
+        }
+    )
+    improved = base.assign(length=[2.0, 2.0, 2.0]).iloc[::-1]
+    q, summary = summarize(paired(base, improved))
+    assert q.saved.iloc[0] == 2 and summary.shorter.iloc[0] == 1
+    assert pd.isna(summary.holm_p.iloc[0])
+    full = pd.concat([base.assign(seed=base.seed + 3 * i) for i in range(10)])
+    _, ties = summarize(paired(full, full))
+    assert ties.holm_p.iloc[0] == 1
+    _, failed = summarize(paired(full, full.assign(valid=False)))
+    assert pd.isna(failed.holm_p.iloc[0]) and failed.no_pairs.iloc[0] == 1
+    with pytest.raises(ValueError, match="Unpaired"):
+        paired(base, improved.iloc[:2])
+    with pytest.raises(ValueError, match="rounds"):
+        paired(base, improved.assign(rounds=20))
+
+
+def test_compare_rejects_missing_seeds(tmp_path):
+    from scripts.compare_aco import read_runs
+
+    args = {"variant": "aco", "seed": 2026, "repeats": 3}
+    pd.DataFrame(
+        {
+            "family": "dao",
+            "map": "test",
+            "scenario": 0,
+            "seed": [2026, 2028],
+            "variant": "aco",
+        }
+    ).to_csv(tmp_path / "raw.csv", index=False)
+    with pytest.raises(ValueError, match="Incomplete seed"):
+        read_runs(tmp_path, {"arguments": args})

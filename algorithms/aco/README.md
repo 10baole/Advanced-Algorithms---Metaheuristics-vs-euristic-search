@@ -11,9 +11,9 @@ altitude constraints and its results are excluded from this study.
 
 Run from the repository root on macOS, Linux or WSL2 with Python 3.12+.
 Install Xcode Command Line Tools on macOS or g++ on Linux/WSL2 for 2D.
-The first 2D call builds a temporary shared library with C++17. Set
+The first native 2D call builds a temporary shared library with C++17. Set
 `CXX` to a compiler executable to override the search for c++, g++, clang++.
-The Python voxel planner can run independently.
+Repair and the Python voxel planner run without a compiler.
 
 ```sh
 bash scripts/setup.sh
@@ -28,8 +28,8 @@ bash scripts/run_aco_benchmark.sh
 bash scripts/run_aco_benchmark.sh --variant mmas_heuristic --families dao sc1 --output results/aco/heuristic-2d
 ```
 
-The individual runner writes one CSV per algorithm and replaces it on the
-next invocation. Set `--output` for separate runs. The built-in demo uses a
+The individual runner writes separate files for each ACO variant, e.g.
+`aco_results.csv` and `aco_repair_results.csv`. Repeating a variant replaces its file. Set `--output` for separate runs. The built-in demo uses a
 placeholder reference of 1. Use scenario references for gap comparisons.
 
 ```python
@@ -111,13 +111,16 @@ planner (30 seconds in the individual CLI) and one worker. Options include
 Use the same seed range, maps and budgets for variant comparisons. Use a
 separate output directory for partial runs. The default folders are
 `results/aco/quick` and `results/aco/full`, with an intermediate variant
-folder for MMAS runs.
+folder for non-default variants.
 
 - `raw.csv` records each timed run. Timing includes planner workspace setup,
-  DFS and all rounds. Parsing, compilation, validation and plotting are
-  outside the measured region. The separate memory run uses the first seed.
+  DFS and all rounds. Parsing, compilation, shared path validation and plotting
+  are outside the measured region. Native 2D timings include an additional
+  internal path check before returning to Python. The separate memory run uses the first seed.
   Peak bytes are the Python tracemalloc peak plus requested native grid
   payload, an estimate excluding allocator overhead and the input grid.
+  See `memory_status` for this separate run. A failed memory run leaves
+  the combined peak empty.
 - `cost_time.csv.gz` records elapsed seconds and incumbent length after
   initialization and each completed round. Round zero denotes DFS.
 - `queries.csv` reports median and quartiles per scenario. Length, gap and
@@ -126,7 +129,8 @@ folder for MMAS runs.
 - `summary.csv`, `report.md` and `metadata.json` describe family-level results,
   arguments, machine and versions. Success rate counts individual runs.
 - `common/aco_results.csv` follows the team schema plus family. One success
-  suffices to mark a query solved. Otherwise timeout takes precedence over
+  suffices to mark a query solved. The algorithm column distinguishes
+  `aco`, `aco_mmas`, `aco_mmas_heuristic` and `aco_repair`. Otherwise timeout takes precedence over
   unreachable. Failed lengths and gaps are infinite. Compare only these
   common CSVs, joining by family, map name and scenario.
 - `paths.png`, `gap.png`, `loglog.png` and `convergence.png` show example
@@ -138,3 +142,56 @@ ants. Checks (evaluations in the shared CSV) count the initial nontrivial
 solution and completed ant paths. These differ from JPS voxel scans and
 Theta* visibility checks. Compare runtimes with the native 2D implementation
 and Python 3D implementation clearly identified.
+
+## Paired improvement study
+
+Keep `aco` as the default control. Its lower trail bound, probabilistic
+transition and global-best update follow Stützle & Dorigo (2002), Section II.
+The paper studies convergence of a class of algorithms. The grid, DFS,
+3D pruning, parameter values and finite budgets are our adaptations.
+
+Select `--aco-variant repair` in the individual CLI or `--variant repair`
+in the benchmark. This experimental hybrid runs in Python in both dimensions.
+
+1. Greedy best-first search selects the closest frontier cell by unobstructed
+   grid distance. Unlike DFS, it can switch branches before reaching a dead
+   end. It does not use accumulated cost to prioritize cells. The first
+   solution is feasible and can be suboptimal.
+2. Each ant samples a span uniformly from 4, 8, 16, 32 and 64 edges, capped
+   at the route length, then a valid start index uniformly. Skip segments
+   already at their geometric lower bound.
+3. Between the anchors, sample legal moves with weights proportional to the
+   square root of directed pheromone. Each move must reduce remaining grid
+   distance by exactly its cost and avoid the unchanged prefix and suffix.
+   This prevents cycles. If the ant reaches the second anchor, the replacement
+   attains the local lower bound and strictly shortens the incumbent. A dead
+   end leaves it unchanged. This restriction misses repairs requiring detours.
+4. Subsequent ants see the new path immediately. Trail updates still occur at
+   round boundaries with the baseline evaporation, floor and global-best
+   deposit. Stop early when the global obstacle-free lower bound is attained.
+
+For bounded degree and V cells, greedy initialization costs O(V log V).
+Each proposal examines at most 64 moves. Accepted repairs rebuild the path
+index and cumulative costs in O(V). The round-end update visits O(E) trails.
+The modified proposal distribution excludes some feasible walks, so the
+paper's asymptotic argument cannot simply be applied to this variant.
+
+```sh
+bash scripts/run_aco_benchmark.sh --quick --repeats 30 --workers 3 --output results/aco/paired/base
+bash scripts/run_aco_benchmark.sh --quick --repeats 30 --workers 3 --variant repair --output results/aco/paired/repair
+.venv/bin/python scripts/compare_aco.py results/aco/paired
+```
+
+Use separate runs on an idle machine for timing. Both variants have at most
+20 × 50 proposals per run and the same time limit. A repair attempt is a
+segment proposal, whereas a baseline ant tries a whole path. Their completion
+counts are not directly comparable. Compare initial and final lengths to
+separate initialization from subsequent improvement. The comparison tests
+the combined changes, not the causal effect of pheromone alone.
+
+The comparison writes paired seed rows, per-query medians, summary with
+quartiles, report and a scatter plot. Positive saved length favors repair.
+The report omits p-values below 30 seeds per query or when no query has
+a jointly valid pair. The signed-rank test uses query-level median paired savings rounded to six
+decimals with a 1e-6 tie tolerance. Results on the Quick subset are exploratory,
+especially because queries share maps. Reserve unseen maps for confirmation.

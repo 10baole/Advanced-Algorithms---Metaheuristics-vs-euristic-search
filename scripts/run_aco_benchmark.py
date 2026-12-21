@@ -96,7 +96,10 @@ def main():
     (out / "metadata.json").write_text(json.dumps(meta, default=str, indent=2))
     from visualization.aco import plots
 
-    plots(out, queries, history, examples)
+    # Only successful runs may carry their final incumbent into later rounds.
+    keys = ["family", "map", "scenario", "seed"]
+    completed = history.merge(raw.loc[raw.valid, keys], on=keys, validate="many_to_one")
+    plots(out, queries, completed, examples)
     report = f"# ACO study ({args.variant})\n\n{args.repeats} runs per query starting at seed {args.seed}. Gap uses the grid optimum. Solved counts queries with at least one success. Success rate counts individual runs. See summary.csv for quartiles.\n\n"
     report += "|Family|Queries|Solved|Success rate|Median ms|Median gap %|\n|---|---:|---:|---:|---:|---:|\n"
     for r in summary.itertuples():

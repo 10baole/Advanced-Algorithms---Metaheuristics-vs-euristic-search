@@ -165,6 +165,8 @@ python -m pytest tests/test_aco.py
 ```
 
 Quick runs 45 manifest queries with one seed. Full uses 30 seeds per query.
+Add `--variant repair` for ACO Improvement and `--repeats 100` for 100 seeds.
+The default remains the original ACO.
 See the [ACO guide](algorithms/aco/README.md) for variants and metrics.
 
 #### Run all available benchmark runners

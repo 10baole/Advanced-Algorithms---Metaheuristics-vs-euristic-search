@@ -26,7 +26,7 @@ def plots(out, queries, history, examples):
     for name, xlabel, ylabel in [
         ("gap", "Grid optimum", "Median gap (%)"),
         ("loglog", "Grid optimum", "Median runtime (ms)"),
-        ("convergence", "Round (0 = DFS)", "Median incumbent / initial cost"),
+        ("convergence", "Round (0 = initial path)", "Median incumbent / initial cost"),
     ]:
         fig, ax = plt.subplots(figsize=(7, 4))
         for family, g in queries.groupby("family"):
@@ -43,10 +43,16 @@ def plots(out, queries, history, examples):
                     initial = h.groupby(["map", "scenario", "seed"]).length.transform(
                         "first"
                     )
+                    # Carry a certified optimum through the remaining rounds.
+                    normalized = h.assign(ratio=h.length / initial.where(initial > 0))
                     curve = (
-                        (h.length / initial.where(initial > 0))
-                        .groupby(h["round"])
-                        .median()
+                        normalized.pivot(
+                            index="round",
+                            columns=["map", "scenario", "seed"],
+                            values="ratio",
+                        )
+                        .ffill()
+                        .median(axis=1)
                     )
                     ax.plot(curve.index, curve.values, label=family)
         ax.set(xlabel=xlabel, ylabel=ylabel)

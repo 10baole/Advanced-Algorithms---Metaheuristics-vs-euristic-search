@@ -8,10 +8,10 @@ from common.grid import Grid2D, Grid3D
 from common.types import Config, SearchResult
 from common.voxel import VoxelGrid
 
-from . import aco2d, aco3d
+from . import aco2d, aco3d, repair
 
 DEFAULT_CONFIG = Config()
-VARIANTS = ("aco", "mmas", "mmas_heuristic")
+VARIANTS = ("aco", "mmas", "mmas_heuristic", "repair")
 
 
 @dataclass
@@ -34,14 +34,26 @@ class Trace:
         )
 
 
+def backend(dim, variant):
+    if variant == "repair":
+        return repair
+    return aco2d if dim == 2 else aco3d
+
+
+def warm_up(family, variant):
+    """Build the native library outside the benchmark clock when needed."""
+    if backend(3 if family == "warframe" else 2, variant) is aco2d:
+        aco2d.load_kernel()
+
+
 def plan(
     grid, start, goal, config: Config = DEFAULT_CONFIG, *, trace: Trace | None = None
 ) -> SearchResult:
     """Pass a fresh Trace for optional per-run benchmark diagnostics."""
     if isinstance(grid, Grid2D):
-        dim, solver = 2, aco2d
+        dim = 2
     elif isinstance(grid, (Grid3D, VoxelGrid)):
-        dim, solver = 3, aco3d
+        dim = 3
     else:
         raise TypeError("Expected Grid2D, Grid3D or VoxelGrid")
     start, goal = tuple(start), tuple(goal)
@@ -66,7 +78,8 @@ def plan(
         trace.history = [(0.0, 0.0)]
         trace.generated = 1
         return SearchResult("success", (start,), 0.0, 0, 1, 0)
-    if dim == 2:
+    solver = backend(dim, config.aco_variant)
+    if solver is aco2d:
         aco2d.load_kernel()
     begin = perf_counter()
     deadline = begin + config.timeout

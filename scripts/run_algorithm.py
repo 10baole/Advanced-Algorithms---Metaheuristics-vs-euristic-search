@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse
-from dataclasses import replace
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,8 +10,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pandas as pd
 
-from algorithms.aco.aco import VARIANTS, Trace
-from algorithms.aco.aco2d import load_kernel
+from algorithms.aco.aco import VARIANTS, Trace, warm_up
 from algorithms.registry import get_algorithm
 from benchmarks.metrics import benchmark_row, measure
 from common.data_paths import movingai_family, resolve_map, voxel_family
@@ -63,15 +62,18 @@ def main():
             parser.error("--map-limit requires --family dao|sc1|warframe without --map")
 
     planner = get_algorithm(args.algorithm)
-    if args.algorithm == "aco" and args.family != "warframe":
-        load_kernel()  # Compile outside the timed region.
+    if args.algorithm == "aco":
+        warm_up(args.family, args.aco_variant)
+    elif args.aco_variant != "aco":
+        parser.error("--aco-variant requires the aco planner")
     config = Config(
         timeout=args.timeout, seed=args.seed, ants=args.ants, rounds=args.rounds,
         aco_variant=args.aco_variant,
     )
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    csv_path = output / f"{args.algorithm}_results.csv"
+    label = args.algorithm if args.aco_variant == "aco" else f"aco_{args.aco_variant}"
+    csv_path = output / f"{label}_results.csv"
     saved_count = 0
     print(csv_path, flush=True)
 
@@ -82,7 +84,7 @@ def main():
             return planner(grid, start, goal, config, trace=trace)
 
         result = measure(
-            traced if args.algorithm == "aco" else planner, args.algorithm, grid,
+            traced if args.algorithm == "aco" else planner, label, grid,
             start, goal, reference, map_name, scenario, dimension, config,
         )
         return replace(result, peak_memory_bytes=result.peak_memory_bytes + trace.native_bytes)

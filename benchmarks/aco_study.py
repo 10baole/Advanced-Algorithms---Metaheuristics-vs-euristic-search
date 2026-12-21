@@ -7,8 +7,7 @@ from dataclasses import asdict
 
 import pandas as pd
 
-from algorithms.aco.aco import Trace, plan
-from algorithms.aco.aco2d import load_kernel
+from algorithms.aco.aco import Trace, plan, warm_up
 from benchmarks.benchmark import measure, peak_memory
 from benchmarks.jps_study import DIMENSION, load, native
 from benchmarks.metrics import BenchmarkResult
@@ -18,22 +17,21 @@ def run_map(job):
     family, name, ids, config, repeats = job
     _, grid, cases = load(family, name)
     by_id = {c.id: c for c in cases}
-    if family != "warframe":
-        load_kernel()
+    warm_up(family, config.aco_variant)
     records, history = [], []
     example = None
 
     def search(grid, start, goal, settings):
-        nonlocal trace, path
+        nonlocal trace, path, status
         trace = Trace()
         result = plan(grid, start, goal, settings, trace=trace)
-        path = result.path
+        path, status = result.path, result.status
         return result
 
     planner = native(search)
     for index in ids:
         case = by_id[index]
-        trace = path = None
+        trace = path = status = None
         runs = []
         for row in measure("ACO", planner, grid, case, config, repeats):
             if row["valid"]:
@@ -79,9 +77,12 @@ def run_map(job):
             records.append(
                 dict(
                     **row,
+                    memory_status=status,
                     python_peak_bytes=peak,
                     native_bytes=trace.native_bytes,
-                    peak_memory_bytes=peak + trace.native_bytes,
+                    peak_memory_bytes=peak + trace.native_bytes
+                    if status == "success"
+                    else math.nan,
                 )
             )
     return records, history, example
@@ -148,9 +149,9 @@ def per_query(raw):
                 ms=g.ms.median(),
                 ms_q1=g.ms.quantile(0.25),
                 ms_q3=g.ms.quantile(0.75),
+                peak_memory_bytes=g.peak_memory_bytes.iloc[0],
                 **{
-                    k: round(g[k].median())
-                    for k in ("expanded", "generated", "checks", "peak_memory_bytes")
+                    k: round(g[k].median()) for k in ("expanded", "generated", "checks")
                 },
                 waypoints=round(ok.waypoints.median()) if len(ok) else 0,
             )
@@ -164,7 +165,7 @@ def common_rows(queries):
             dict(
                 asdict(
                     BenchmarkResult(
-                        "aco",
+                        "aco" if q.variant == "aco" else f"aco_{q.variant}",
                         q.map,
                         q.scenario,
                         DIMENSION[q.family],
