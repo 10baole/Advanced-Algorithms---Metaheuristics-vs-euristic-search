@@ -30,6 +30,3 @@ wheels/
 # Large MovingAI, ACO, and Warframe assets are downloaded or supplied locally.
 data/**
 !data/.gitkeep
-
-# Generated ACO study outputs
-results/aco/
