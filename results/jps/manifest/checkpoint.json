@@ -1,0 +1,36 @@
+{
+  "fingerprint": {
+    "families": [
+      "dao",
+      "sc1",
+      "warframe"
+    ],
+    "query_sha256": "0b7a25f52e118ec14d7381458d5a9a0380a69b6de57858657967f22e05df1089",
+    "maps": null,
+    "scenarios": null,
+    "selection_seed": 2026,
+    "max_length_3d": 250.0,
+    "manifest_sha256": "36d61f541361bcb552851a3d5562218906161b9a134b5ffe75684b9e74dff239",
+    "algorithm": "jps",
+    "repeats": 1,
+    "timeout": 120.0,
+    "seed": 2026,
+    "weights": [
+      1.0,
+      1.05,
+      1.1,
+      1.2,
+      1.5,
+      2.0
+    ],
+    "limits": [
+      1,
+      2,
+      3,
+      4,
+      8,
+      16
+    ]
+  },
+  "runs": 1
+}

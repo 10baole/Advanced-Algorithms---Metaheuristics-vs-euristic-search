@@ -1,0 +1,39 @@
+[sc1] Query BlackLotus.map #3721, optimal length 1489.7: 242 ms
+Time inside jump_straight, jump_diagonal: 95.8%
+
+         7211860 function calls in 1.360 seconds
+
+   Ordered by: internal time
+   List reduced from 26 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+  1260736    0.406    0.000    0.927    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/common/grid.py:44(free)
+    18602    0.203    0.000    1.294    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps.py:81(jump_straight)
+  2927145    0.188    0.000    0.188    0.000 {built-in method builtins.len}
+  1260613    0.182    0.000    0.265    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/common/grid.py:36(width)
+  1259470    0.176    0.000    0.256    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/common/grid.py:40(height)
+   400709    0.163    0.000    0.761    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps.py:70(has_forced)
+        1    0.012    0.012    1.360    1.360 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps.py:135(plan)
+     7490    0.007    0.000    0.011    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps.py:34(octile)
+
+
+
+[warframe] Query DB1.3dmap #5219, optimal length 248.7: 1486 ms
+Time inside _jump: 54.0%
+
+         7950086 function calls (7905632 primitive calls) in 3.184 seconds
+
+   Ordered by: internal time
+   List reduced from 28 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+  1507477    0.716    0.000    0.961    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps3d.py:107(mask_of)
+        1    0.651    0.651    3.139    3.139 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps3d.py:222(plan)
+362967/318513    0.582    0.000    1.514    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps3d.py:177(_jump)
+   537478    0.364    0.000    0.559    0.000 /home/olwenyu/HCMUT/hk261/gtnc/Advanced-Algorithms---Metaheuristics-vs-euristic-search/algorithms/jps/jps3d.py:71(octile3)
+  1780305    0.302    0.000    0.302    0.000 {method 'get' of 'dict' objects}
+   243351    0.118    0.000    0.118    0.000 {built-in method _heapq.heappop}
+  1612434    0.108    0.000    0.108    0.000 {built-in method builtins.abs}
+   264649    0.088    0.000    0.088    0.000 {built-in method _heapq.heappush}
+
+
