@@ -9,6 +9,7 @@ class Config:
     seed: int = 2026
     ants: int = 20
     rounds: int = 50
+    aco_variant: str = "aco"
 
 
 @dataclass(frozen=True)

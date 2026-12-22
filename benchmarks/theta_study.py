@@ -1,8 +1,8 @@
-"""Theta* on the shared scenario manifest (DAO, SC1 and Warframe 3D).
+"""Theta* on the selected maps and scenarios (DAO, SC1 and Warframe 3D).
 
-The study reads ``benchmarks/manifests/scenario-manifest.csv`` through
-``benchmarks.jps_study.manifest_tasks`` (map digest, endpoints and reference
-lengths are checked against ``data/``) and runs Theta*
+The queries come from ``benchmarks.selection.select_tasks`` (the datasets, or
+a manifest whose map digests, endpoints and reference lengths are checked
+against ``data/``), and the study runs Theta*
 (``algorithms.theta.theta_star``) through ``benchmarks.benchmark.measure``
 and ``peak_memory``. Maps are distributed over worker processes; each worker
 loads its own map.
@@ -18,15 +18,25 @@ grid length), so a negative gap means Theta* is shorter than any grid path.
 
 import math
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import lru_cache
 from time import perf_counter
 
 import pandas as pd
 
 from algorithms.theta import theta_star as theta
 from benchmarks.benchmark import measure, peak_memory
-from benchmarks.jps_study import DIMENSION, FAMILIES, MANIFEST, Task, _iqr, _markdown, load, manifest_tasks
+from benchmarks.jps_study import (
+    DIMENSION,
+    FAMILIES,
+    MANIFEST,
+    Task,
+    _iqr,
+    _markdown,
+    load,
+    manifest_tasks,
+)
 from common.search import Config
 
 __all__ = ["FAMILIES", "MANIFEST", "manifest_tasks"]
@@ -39,10 +49,16 @@ def default_workers() -> int:
     return max(1, min(8, os.cpu_count() or 1))
 
 
+@lru_cache(maxsize=2)
+def cached_load(family: str, name: str):
+    """Per-process map cache: consecutive scenario jobs usually share a map."""
+    return load(family, name)
+
+
 def run_map(job: tuple) -> list[dict]:
-    """Worker: timed repetitions plus one untimed memory run per query of one map."""
+    """Worker: timed repetitions plus one untimed memory run per listed query of one map."""
     family, name, ids, repeats, timeout, seed = job
-    _, grid, rows = load(family, name)
+    _, grid, rows = cached_load(family, name)
     by_id = {c.id: c for c in rows}
     config = Config(timeout=timeout, seed=seed)
     records = []
@@ -56,29 +72,49 @@ def run_map(job: tuple) -> list[dict]:
 
 def run(
     tasks: list[Task],
-    repeats: int = 3,
+    repeats: int = 1,
     timeout: float = 120.0,
     seed: int = 2026,
     workers: int = 1,
     progress: Callable[[str], None] = lambda _: None,
+    on_query: Callable[[list[dict]], None] | None = None,
+    skip: Container[tuple[str, str, int]] = frozenset(),
 ) -> pd.DataFrame:
-    """Raw records of every timed repetition, one job per manifest map."""
-    # Largest maps first so that the slowest jobs do not start last.
+    """Raw records of every timed repetition, one job per selected scenario.
+
+    ``on_query`` receives the records of each finished scenario, for
+    checkpointing, so an interruption loses at most one scenario per worker.
+    Queries whose ``(family, map, scenario)`` key is in ``skip`` were finished
+    by an earlier run and are left out.
+    """
+    # Maps with the longest queries first, so that the slowest jobs do not
+    # start last; the scenarios of one map stay together for the map cache.
     order = sorted(tasks, key=lambda t: -max(c.reference for c in t.cases))
-    jobs = [(t.family, t.map, tuple(c.id for c in t.cases), repeats, timeout, seed) for t in order]
+    jobs = [
+        (t.family, t.map, (c.id,), repeats, timeout, seed)
+        for t in order
+        for c in sorted(t.cases, key=lambda c: -c.reference)
+        if (t.family, t.map, c.id) not in skip
+    ]
     records, begin = [], perf_counter()
+
+    def collect(job: tuple, rows: list[dict]) -> None:
+        records.extend(rows)
+        if on_query is not None:
+            on_query(rows)
+        progress(f"{job[0]}/{job[1]} #{job[2][0]}: done after {perf_counter() - begin:.1f} s")
+
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             futures = {pool.submit(run_map, job): job for job in jobs}
             for future in as_completed(futures):
-                records.extend(future.result())
-                job = futures[future]
-                progress(f"{job[0]}/{job[1]}: done after {perf_counter() - begin:.1f} s")
+                collect(futures[future], future.result())
     else:
         for job in jobs:
-            records.extend(run_map(job))
-            progress(f"{job[0]}/{job[1]}: done after {perf_counter() - begin:.1f} s")
+            collect(job, run_map(job))
     raw = pd.DataFrame(records)
+    if raw.empty:
+        return raw
     rank = {(t.family, t.map): i for i, t in enumerate(tasks)}
     raw["_rank"] = [rank[k] for k in zip(raw["family"], raw["map"], strict=True)]
     return raw.sort_values(["_rank", "scenario", "run"], kind="stable").drop(columns="_rank").reset_index(drop=True)

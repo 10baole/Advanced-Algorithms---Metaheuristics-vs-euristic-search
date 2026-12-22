@@ -1,7 +1,7 @@
 """A* benchmark study over selected complete MovingAI/Warframe datasets."""
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from time import perf_counter
 
 import numpy as np
@@ -9,35 +9,23 @@ import pandas as pd
 
 from algorithms.a_star import a_star
 from benchmarks.benchmark import measure, peak_memory
-from benchmarks.jps_study import DATA, DIMENSION, FAMILIES, Task, load
-from common.data_paths import movingai_family, voxel_family
-from common.search import Config, SearchResult as NativeResult
+from benchmarks.jps_study import DIMENSION, FAMILIES, Task
+from benchmarks.selection import MAX_LENGTH_3D, select_tasks
+from common.search import Config
+from common.search import SearchResult as NativeResult
 
 
 def dataset_tasks(
     families: tuple[str, ...] = FAMILIES,
     n_maps: int | None = None,
     per_map: int | None = None,
+    max_length_3d: float = MAX_LENGTH_3D,
 ) -> list[Task]:
-    """Load every scenario from sorted maps in each selected dataset family."""
-    tasks = []
-    for family in families:
-        if family == "warframe":
-            folder, pattern = voxel_family(family), "*.3dmap"
-        else:
-            folder, pattern = movingai_family(family), "*.map"
-        maps = sorted(folder.glob(pattern))
-        if not maps:
-            raise FileNotFoundError(
-                f"No {pattern} maps found for {family} in {folder}",
-            )
-        if n_maps is not None:
-            maps = maps[:n_maps]
-        for map_path in maps:
-            _, grid, scenarios = load(family, map_path.name, DATA)
-            selected = scenarios if per_map is None else scenarios[:per_map]
-            tasks.append(Task(family, map_path.name, grid, tuple(selected)))
-    return tasks
+    """Spread ``n_maps`` maps per family and draw ``per_map`` random scenarios.
+
+    See ``benchmarks.selection`` for the selection rules.
+    """
+    return select_tasks(families, n_maps, per_map, max_length_3d)
 
 
 def query_gap_pct(queries: pd.DataFrame) -> pd.Series:
@@ -64,19 +52,31 @@ def native(planner: Callable) -> Callable[..., NativeResult]:
 
 def run(
     tasks: list[Task],
-    repeats: int = 3,
+    repeats: int = 1,
     timeout: float = 120.0,
     seed: int = 2026,
     progress: Callable[[str], None] = lambda _: None,
     on_query: Callable[[list[dict[str, object]]], None] | None = None,
+    skip: Container[tuple[str, str, int]] = frozenset(),
 ) -> pd.DataFrame:
-    """Run each scenario and optionally checkpoint its repetitions."""
+    """Run each scenario and optionally checkpoint its repetitions.
+
+    Scenarios whose ``(family, map, scenario)`` key is in ``skip`` were
+    finished by an earlier run and are left out.
+    """
     records: list[dict[str, object]] = []
     config = Config(timeout=timeout, seed=seed)
     begin = perf_counter()
     planner = native(a_star.plan)
     for task in tasks:
-        for case in task.cases:
+        pending = [
+            case
+            for case in task.cases
+            if (task.family, task.map, case.id) not in skip
+        ]
+        if not pending:
+            continue
+        for case in pending:
             runs = list(measure("A*", planner, task.grid, case, config, repeats))
             peak = peak_memory(planner, task.grid, case, config)
             query_rows: list[dict[str, object]] = []
@@ -180,7 +180,7 @@ def scaling(queries: pd.DataFrame) -> pd.DataFrame:
                 (group["reference"] > 0)
                 & (group[metric] > 0)
             ]
-            if len(data) < 2:
+            if data["reference"].nunique() < 2:
                 continue
             slope, _ = np.polyfit(
                 np.log(data["reference"]),
