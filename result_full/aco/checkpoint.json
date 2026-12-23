@@ -1,0 +1,24 @@
+{
+  "fingerprint": {
+    "families": [
+      "dao",
+      "sc1",
+      "warframe"
+    ],
+    "query_sha256": "835300de95112cabb685554e90661cc7f470fa9b95bb4f85c8ff082e878fbd52",
+    "maps": 10,
+    "scenarios": 10,
+    "selection_seed": 2026,
+    "max_length_3d": 250.0,
+    "manifest_sha256": null,
+    "algorithm": "aco",
+    "repeats": 50,
+    "timeout": 120.0,
+    "workers": 6,
+    "seed": 2026,
+    "variant": "aco",
+    "ants": 20,
+    "rounds": 50
+  },
+  "runs": 1
+}
