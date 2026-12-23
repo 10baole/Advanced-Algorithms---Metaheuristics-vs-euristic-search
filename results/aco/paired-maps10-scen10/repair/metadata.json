@@ -1,0 +1,62 @@
+{
+  "arguments": {
+    "quick": false,
+    "maps": 10,
+    "scenarios": 10,
+    "selection_seed": 2026,
+    "max_length_3d": 250.0,
+    "families": [
+      "dao",
+      "sc1",
+      "warframe"
+    ],
+    "manifest": null,
+    "output": "results/aco/paired-maps10-scen10/repair",
+    "fresh": true,
+    "timeout": 120.0,
+    "variant": "repair",
+    "repeats": 100,
+    "ants": 20,
+    "rounds": 50,
+    "workers": 1,
+    "seed": 2026,
+    "query_sha256": "835300de95112cabb685554e90661cc7f470fa9b95bb4f85c8ff082e878fbd52"
+  },
+  "selection": {
+    "families": [
+      "dao",
+      "sc1",
+      "warframe"
+    ],
+    "query_sha256": "835300de95112cabb685554e90661cc7f470fa9b95bb4f85c8ff082e878fbd52",
+    "maps": 10,
+    "scenarios": 10,
+    "selection_seed": 2026,
+    "max_length_3d": 250.0,
+    "manifest_sha256": null,
+    "algorithm": "aco",
+    "repeats": 100,
+    "timeout": 120.0,
+    "workers": 1,
+    "seed": 2026,
+    "variant": "repair",
+    "ants": 20,
+    "rounds": 50
+  },
+  "resumed_runs": 0,
+  "started_utc": "2026-12-23T13:02:31.044196+00:00",
+  "finished_utc": "2026-12-23T13:36:22.838929+00:00",
+  "python": "3.13.11 | packaged by Anaconda, Inc. | (main, Dec 10 2025, 21:28:48) [GCC 14.3.0]",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpus": 32,
+  "memory_bytes": 33352691712,
+  "manifest_sha256": null,
+  "packages": {
+    "pandas": "3.0.3",
+    "numpy": "2.4.5",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2"
+  },
+  "memory": "Separate base-seed Python peak plus requested native workspace bytes. Excludes compiler and input grid."
+}
